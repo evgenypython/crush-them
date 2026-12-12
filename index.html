@@ -1,0 +1,1784 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HALF-DEATH 3D — волны солдат</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#000; font-family:'Segoe UI',Arial,sans-serif; }
+  #view { position:fixed; inset:0; width:100%; height:100%; display:block; cursor:crosshair; }
+
+  #menu { position:fixed; inset:0; z-index:50; display:flex; align-items:center; justify-content:center;
+    background:radial-gradient(circle at 50% 30%, #16240e, #070c05 75%); overflow-y:auto; }
+  .hidden { display:none !important; }
+  .panel { width:760px; max-width:96vw; background:rgba(10,16,6,.88); border:2px solid #4a6b2f; border-radius:12px;
+    padding:26px 30px; text-align:center; box-shadow:0 0 40px rgba(90,150,50,.3); color:#dff0cc; }
+  .panel h1 { font-size:40px; letter-spacing:3px; color:#9bff57; text-shadow:0 0 18px #4fbf2a; margin-bottom:4px; }
+  .panel .sub { color:#8aa97a; font-size:14px; margin-bottom:14px; font-family:monospace; }
+  /* Витрина: оружие + кейс */
+  .showcase { display:flex; gap:14px; margin-bottom:16px; }
+  .show-left,.show-right { flex:1; background:rgba(0,0,0,.45); border:2px solid #3f5a2a; border-radius:10px; padding:8px; }
+  .show-label { color:#9fc98a; font-family:monospace; font-size:11px; letter-spacing:1px; margin-bottom:6px; }
+  .show-skinname { color:#ffd94d; font-family:monospace; font-size:13px; margin-top:4px; }
+  canvas#showGun, canvas#showCase { width:100%; height:auto; background:#0a0f06; border-radius:6px; }
+  #caseItems { display:flex; gap:5px; justify-content:center; margin-top:6px; flex-wrap:wrap; }
+  #caseItems .ci { width:26px; height:26px; border-radius:4px; border:1px solid #4a6040; }
+  .boosty { margin-top:14px; padding:10px; background:rgba(180,120,40,.18); border:1px solid #8a6a2a; border-radius:8px; }
+  .boosty a { color:#ffd94d; font-family:monospace; font-size:13px; text-decoration:none; letter-spacing:1px; }
+  .boosty a:hover { text-shadow:0 0 8px #ffd94d; }
+  .diff { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:18px; }
+  .diff button { padding:16px 6px; border:2px solid #3f5a2a; background:#111c0a; color:#cfe8b8; border-radius:8px;
+    cursor:pointer; font-size:16px; transition:.15s; }
+  .diff button .hp { display:block; font-size:12px; color:#9fc98a; margin-top:6px; font-family:monospace; }
+  .diff button:hover { background:#1c2f10; border-color:#8fce5a; }
+  .diff button.sel { background:#2c4a18; border-color:#9bff57; box-shadow:0 0 14px rgba(120,220,70,.4); }
+  .start { width:100%; padding:16px; font-size:22px; font-weight:bold; background:linear-gradient(#4f9e2f,#33701d);
+    color:#fff; border:none; border-radius:8px; cursor:pointer; letter-spacing:1px; transition:.15s; }
+  .start:hover { filter:brightness(1.15); }
+  .start:active { transform:scale(.98); }
+  .controls { margin-top:18px; color:#7f9a70; font-size:13px; line-height:1.8; text-align:left; }
+  .controls span { color:#cdecc0; background:#1a2812; padding:1px 7px; border-radius:4px; font-family:monospace; }
+
+  #hud { position:fixed; inset:0; z-index:20; pointer-events:none; }
+  #crosshair { position:absolute; top:50%; left:50%; width:34px; height:34px; transform:translate(-50%,calc(-50% - var(--cdy,0px)));
+    transition:width .08s, height .08s; }
+  #crosshair::before,#crosshair::after,#crosshair b { content:''; position:absolute; background:#2eff5a;
+    box-shadow:0 0 3px #000,0 0 6px rgba(46,255,90,.5); border-radius:1px; }
+  #crosshair::before { width:2px; height:10px; left:16px; top:0; }
+  #crosshair::after { width:2px; height:10px; left:16px; top:24px; }
+  #crosshair b { width:10px; height:2px; left:0; top:16px; }
+  #crosshair b.i { position:absolute; width:10px; height:2px; left:24px; top:16px; }
+  #crosshair .dot { position:absolute; width:3px; height:3px; left:15.5px; top:15.5px; background:#2eff5a;
+    border-radius:50%; box-shadow:0 0 3px #000; }
+  /* прицеливание — прицел схлопывается */
+  #hud.aim #crosshair { width:18px; height:18px; }
+  #hud.aim #crosshair::before{height:6px;}
+  #hud.aim #crosshair::after{top:12px;height:6px;}
+  #hud.aim #crosshair b{width:6px;}
+  #hud.aim #crosshair b.i{left:12px;width:6px;}
+  #hud.aim #crosshair .dot{left:7.5px;top:7.5px;}
+  .hc { position:absolute; background:rgba(5,10,3,.6); padding:10px 16px; border-radius:8px; }
+  #hpHud { left:18px; bottom:18px; min-width:200px; }
+  #hpHud .lbl { color:#9fc98a; font-size:12px; margin-bottom:4px; font-family:monospace; }
+  #hpbar { width:100%; height:18px; background:#1a2412; border:1px solid #3b5230; border-radius:4px; overflow:hidden; }
+  #hpfill { height:100%; width:100%; background:linear-gradient(#7be04a,#44b223); transition:width .15s; }
+  #hpnum { font-size:15px; font-weight:bold; color:#dff0cc; margin-top:4px; font-family:monospace; }
+  #armbar { width:100%; height:14px; background:#0d1722; border:1px solid #2f4a63; border-radius:4px; overflow:hidden; }
+  #armfill { height:100%; width:0; background:linear-gradient(#9fd8ff,#4a9fdd); transition:width .15s; }
+  #waveHud { right:18px; top:18px; text-align:right; }
+  #waveHud .w { font-size:34px; font-weight:bold; color:#9bff57; text-shadow:0 0 12px #4fbf2a; font-family:monospace; }
+  #waveHud .en { color:#9fc98a; font-family:monospace; font-size:15px; margin-top:2px; }
+  #ammoHud { right:18px; bottom:18px; text-align:right; }
+  #ammoHud .w { font-size:26px; font-weight:bold; color:#e8f7dd; font-family:monospace; }
+  #ammoHud .reload { display:none; color:#ffb74d; font-size:15px; margin-top:4px; font-family:monospace; font-weight:bold; }
+  #ammoHud .reload.show { display:block; }
+  #weaponHud { left:18px; top:18px; color:#dff0cc; font-size:15px; font-family:monospace; }
+  #weaponHud b { color:#9bff57; }
+  #waveBanner { position:absolute; top:28%; width:100%; text-align:center; font-size:54px; font-weight:bold;
+    color:#fff; text-shadow:0 0 20px #ff3b30,0 0 40px #c00; opacity:0; letter-spacing:4px; }
+  #waveBanner.show { animation:bang 1.6s ease forwards; }
+  @keyframes bang { 0%{transform:scale(.6);opacity:0} 20%{transform:scale(1.05);opacity:1} 70%{opacity:1} 100%{transform:scale(1.15);opacity:0} }
+  #hurt { position:absolute; inset:0; background:radial-gradient(circle, transparent 60%, rgba(255,0,0,.5)); opacity:0; }
+  #deathflash { position:absolute; inset:0; background:#000; opacity:0; pointer-events:none; transition:opacity .8s ease; }
+  #deathflash.ing { opacity:1; }
+  #hurt.show { animation:hurt .35s ease; }
+  @keyframes hurt { 0%{opacity:1} 100%{opacity:0} }
+  #dmg { top:22%; width:100%; text-align:center; color:#ff6b5a; font-size:16px; font-family:monospace;
+    position:absolute; text-shadow:0 0 8px #c00; opacity:0; }
+  #over { position:fixed; inset:0; z-index:60; background:rgba(20,0,0,.82); display:flex; align-items:center; justify-content:center; }
+  #pause { position:fixed; inset:0; z-index:55; background:rgba(0,0,0,.75); display:flex; align-items:center; justify-content:center; }
+  #over .panel { border-color:#a33; box-shadow:0 0 40px rgba(180,40,30,.3); }
+  #over h1 { color:#ff5a4a; text-shadow:0 0 18px #c00; }
+  #over .stat { font-family:monospace; color:#e8d7cc; font-size:18px; margin:8px 0; }
+  #over .stat b { color:#ffb07a; font-size:22px; }
+
+  .start.gear { margin-top:10px; font-size:16px; padding:12px; background:linear-gradient(#3a4a5a,#2a3a4a); }
+  /* Мультиплеер */
+  .mp { margin-top:14px; border:1px solid #3f5a2a; border-radius:8px; padding:10px 12px; background:rgba(16,26,10,.8); }
+  .mp-title { color:#9fd8ff; font-size:12px; letter-spacing:1px; margin-bottom:8px; font-family:monospace; }
+  .mp-row { display:flex; gap:6px; }
+  .mp-row input { flex:1; padding:8px 8px; background:#0d1508; color:#dff0cc; border:2px solid #3f5a2a; border-radius:5px; font-size:12px; font-family:monospace; }
+  .mp-row input:nth-child(2){ flex:0 0 90px; }
+  .mp-btn { padding:8px 10px; background:linear-gradient(#3f6a8a,#2a4a6a); color:#fff; border:none; border-radius:5px; font-weight:bold; cursor:pointer; }
+  .mp-btn.connected { background:linear-gradient(#3f8a4a,#2a6a34); }
+  .mp-status { color:#7f9a70; font-size:12px; margin-top:8px; font-family:monospace; }
+  .mp-status.on { color:#7be04a; }
+  .mp-status.err { color:#ff6a5a; }
+  /* Чат */
+  #chatHud { position:absolute; left:18px; bottom:120px; width:340px; max-width:38vw; }
+  #chatLog { max-height:150px; overflow:hidden; font-family:monospace; font-size:13px; line-height:1.5;
+    display:flex; flex-direction:column; gap:1px; }
+  #chatLog .ch { color:#cfe8d0; text-shadow:0 0 3px #000; background:rgba(0,0,0,0.35); padding:1px 6px; border-radius:3px; }
+  #chatLog .ch .n { color:#7fd8ff; }
+  #chatInput { display:none; width:100%; margin-top:4px; padding:6px 8px; background:rgba(0,0,0,.7);
+    color:#fff; border:1px solid #3f5a2a; border-radius:5px; font-size:13px; font-family:monospace; }
+  #chatInput.show { display:block; }
+  /* Таблица очков */
+  #scoreboard { right:18px; bottom:120px; display:none; }
+  #scoreboard.show { display:block; }
+  .sb-title { color:#ffd94d; font-family:monospace; font-weight:bold; font-size:13px; margin-bottom:6px; letter-spacing:1px; }
+  .sb-row { display:flex; justify-content:space-between; font-family:monospace; font-size:13px; color:#dff0cc; padding:2px 0; }
+  .sb-row .sb-me{ color:#9fd8ff; font-weight:bold; }
+  .sb-hint { color:#5f7a50; font-size:10px; margin-top:6px; font-family:monospace; }
+  /* Настройки */
+  #settings { position:fixed; inset:0; z-index:70; background:rgba(5,8,3,.85); display:flex; align-items:center; justify-content:center; }
+  .spanel { width:520px; max-width:94vw; background:rgba(10,18,8,.95); border:2px solid #4a6b2f; border-radius:12px;
+    padding:22px 26px; color:#dff0cc; box-shadow:0 0 40px rgba(90,150,50,.3); }
+  .spanel h2 { text-align:center; color:#9bff57; font-size:24px; letter-spacing:2px; margin-bottom:14px; }
+  .tabs { display:flex; gap:6px; margin-bottom:16px; }
+  .tabs .tab { flex:1; padding:10px; background:#16240e; color:#9fc98a; border:2px solid #3f5a2a; border-radius:6px;
+    cursor:pointer; font-size:14px; font-weight:bold; }
+  .tabs .tab.bt { background:#2c4a18; color:#dff0cc; border-color:#9bff57; }
+  .tabbody .row { display:flex; align-items:center; justify-content:space-between; padding:10px 0; border-bottom:1px solid #24331b; }
+  .tabbody .row span { font-size:14px; color:#cfe8b8; }
+  .tabbody .row input[type=range] { width:160px; accent-color:#9bff57; }
+  .tabbody .row select { padding:6px; background:#16240e; color:#dff0cc; border:2px solid #3f5a2a; border-radius:5px; }
+  .srow { margin-top:16px; }
+  #btnSettingsClose { font-size:16px; }
+  #shop { position:fixed; inset:0; z-index:70; background:rgba(8,6,2,.88); display:flex; align-items:center; justify-content:center; }
+  .shoprow { border-bottom:none; }
+  .skin-item { display:flex; align-items:center; justify-content:space-between; padding:8px 6px; border:1px solid #3a3a2a; border-radius:6px; margin-bottom:6px; background:rgba(20,16,8,.6); }
+  .skin-item .sname{ color:#e8d7c8; font-family:monospace; }
+  .skin-item .gmeta{ color:#8a7a5a; font-family:monospace; font-size:11px; }
+  .skin-item.skin-owned .sname { color:#9ff08a; }
+</style>
+</head>
+<body>
+
+<div id="game">
+  <canvas id="view"></canvas>
+
+  <div id="menu">
+    <div class="panel">
+      <h1>HALF-DEATH 3D</h1>
+      <div class="sub">рейкастинг-шутер · бесконечные волны солдат</div>
+      <div class="showcase">
+        <div class="show-left">
+          <div class="show-label">ТВОЁ ОРУЖИЕ</div>
+          <canvas id="showGun" width="180" height="90"></canvas>
+          <div class="show-skinname" id="showSkinName">ШТАТНЫЙ</div>
+        </div>
+        <div class="show-right">
+          <div class="show-label">КЕЙСОВ СО СКИНАМИ</div>
+          <canvas id="showCase" width="180" height="90"></canvas>
+          <div id="caseItems"></div>
+        </div>
+      </div>
+      <div class="boosty">
+        <a href="https://boosty.to/euferoblox" target="_blank" rel="noopener">&#10084; Поддержать проект на Boosty</a>
+      </div>
+      <div class="diff" id="diffRow">
+        <button data-d="easy"><b>ЛЕГКО</b><span class="hp">HP: 200</span></button>
+        <button data-d="normal" class="sel"><b>НОРМА</b><span class="hp">HP: 100</span></button>
+        <button data-d="hard"><b>СЛОЖНО</b><span class="hp">HP: 60</span></button>
+      </div>
+      <button class="start" id="btnStart">НАЧАТЬ БОЙ</button>
+      <button class="start gear" id="btnSettings">&#9881; НАСТРОЙКИ</button>
+      <button class="start gear" id="btnShop" style="margin-top:10px;background:linear-gradient(#8a6a2a,#6a4a1a)">&#128176; МАГАЗИН <span id="coinBadge" style="color:#ffd94d">0 монет</span></button>
+      <div class="mp" id="mpBox">
+        <div class="mp-title">&#65039; МУЛЬТИПЛЕЕР</div>
+        <div class="mp-row">
+          <input id="mpAddr" type="text" placeholder="ws://IP-сервера:8765">
+          <input id="mpName" type="text" placeholder="Имя" maxlength="12">
+          <button class="mp-btn" id="mpConnect">ПОДКЛЮЧИТЬ</button>
+        </div>
+        <div class="mp-status" id="mpStatus">Не подключен</div>
+      </div>
+      <div class="controls">
+        <div><span>W A S D</span> — движение &nbsp;·&nbsp; <span>Shift</span> — бег &nbsp;·&nbsp; <span>Пробел</span> — прыжок &nbsp;·&nbsp; <span>Ctrl</span> — присед</div>
+        <div><span>Мышь</span> — поворот камеры &nbsp;·&nbsp; <span>ЛКМ</span> — выстрел &nbsp;·&nbsp; <span>ПКМ</span> — прицеливание</div>
+        <div><span>1 / 2</span> — USP / M4A1 &nbsp;·&nbsp; <span>R</span> — перезарядка &nbsp;·&nbsp; <span>M</span> — музыка</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="settings" class="hidden">
+    <div class="spanel">
+      <h2>&#9881; НАСТРОЙКИ</h2>
+      <div class="tabs">
+        <button class="tab bt" data-tab="audio">ЗВУК</button>
+        <button class="tab" data-tab="video">ГРАФИКА</button>
+        <button class="tab" data-tab="controls">УПРАВЛЕНИЕ</button>
+      </div>
+
+      <div class="tabbody" data-body="audio">
+        <div class="row"><span>Громкость выстрелов</span><input type="range" id="volShot" min="0" max="100" value="60"></div>
+        <div class="row"><span>Громкость музыки</span><input type="range" id="volMusic" min="0" max="100" value="50"></div>
+        <div class="row"><span>Громкость эффектов</span><input type="range" id="volSfx" min="0" max="100" value="70"></div>
+      </div>
+
+      <div class="tabbody hidden" data-body="video">
+        <div class="row"><span>Разрешение</span>
+          <select id="vidRes">
+            <option value="320">Низкое (320)</option>
+            <option value="420" selected>Среднее (420)</option>
+            <option value="560">Высокое (560)</option>
+            <option value="720">Ультра (720)</option>
+          </select>
+        </div>
+        <div class="row"><span>Поле зрения (FOV)</span><input type="range" id="vidFov" min="45" max="90" value="66"></div>
+        <div class="row"><span>Брызги крови</span>
+          <select id="vidBlood">
+            <option value="1" selected>Вкл</option>
+            <option value="0">Выкл</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="tabbody hidden" data-body="controls">
+        <div class="row"><span>Чувствительность мыши</span><input type="range" id="ctlSens" min="10" max="100" value="50"></div>
+        <div class="row"><span>Прицеливание</span>
+          <select id="ctlAim">
+            <option value="hold" selected>Удержание (ПКМ)</option>
+            <option value="toggle">Переключение</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="srow"><button class="start" id="btnSettingsClose">ГОТОВО</button></div>
+    </div>
+  </div>
+
+  <div id="shop" class="hidden">
+    <div class="spanel">
+      <h2>&#128176; МАГАЗИН</h2>
+      <div style="text-align:center;font-family:monospace;color:#ffd94d;margin-bottom:10px">Монеты: <b id="shopCoins">0</b></div>
+      <div class="row shoprow"><span>Открыть кейс (100 монет)</span><button class="mp-btn" id="btnOpenCase">&#129518; КЕЙС</button></div>
+      <div id="caseResult" style="min-height:22px;text-align:center;font-family:monospace;color:#9fd8ff;margin:8px 0"></div>
+      <div style="color:#9fc98a;font-size:12px;margin-bottom:6px">Скины оружия:</div>
+      <div id="skinList"></div>
+      <div class="srow"><button class="start" id="btnShopClose">ГОТОВО</button></div>
+    </div>
+  </div>
+
+  <div id="hud" class="hidden">
+    <div id="crosshair"><b></b><b class="i"></b><div class="dot"></div></div>
+    <div id="hurt"></div>
+    <div id="deathflash"></div>
+    <div id="dmg"></div>
+    <div id="waveBanner"></div>
+    <div id="weaponHud">Оружие: <b id="weaponName">PISTOL</b></div>
+    <div id="waveHud" class="hc"><div class="w">Волна <span id="waveN">1</span></div><div class="en">Осталось врагов: <span id="waveEn">0</span></div><div class="en" style="color:#ffd94d">Очки: <span id="scoreN">0</span></div></div>
+    <div id="killfeed" class="hc" style="right:18px;top:150px;background:transparent"></div>
+    <div id="hpHud" class="hc"><div class="lbl">ЗДОРОВЬЕ</div><div id="hpbar"><div id="hpfill"></div></div><div id="hpnum">100/100</div><div class="lbl" style="margin-top:6px">БРОНЯ</div><div id="armbar"><div id="armfill"></div></div><div id="armnum" style="font-size:13px;color:#bfe0ff;margin-top:2px;font-family:monospace">0/50</div></div>
+    <div id="ammoHud" class="hc"><div class="w"><span id="ammoMag">30</span> / <span id="ammoRes">&#8734;</span></div><div class="reload" id="reloadTxt">ПЕРЕЗАРЯДКА...</div></div>
+    <div id="msg" class="hc" style="left:50%;bottom:130px;transform:translateX(-50%);display:none;color:#ffe9a8;border-color:#8a7a3a"></div>
+    <div id="scoreboard" class="hc" style="width:220px">
+      <div class="sb-title">ТАБЛИЦА — ОЧКИ</div>
+      <div id="sbList"><div class="sb-row sb-me"><span>Вы</span><span id="sbSelfPts">0</span></div></div>
+      <div class="sb-hint">Tab — таблица</div>
+    </div>
+    <div id="chatHud">
+      <div id="chatLog"></div>
+      <input id="chatInput" type="text" placeholder="Чат — Enter" maxlength="120" autocomplete="off">
+    </div>
+  </div>
+
+  <div id="over" class="hidden">
+    <div class="panel">
+      <h1>ВЫ ПОГИБЛИ</h1>
+      <div class="stat">Продержались: <b id="fWave">1</b> волна</div>
+      <div class="stat">Убито солдат: <b id="fKills">0</b></div>
+      <div class="stat" style="color:#ffd94d">Очки: <b id="fScore">0</b></div>
+      <button class="start" style="margin-top:14px" id="btnRetry">ЗАНОВО</button>
+      <button class="start gear" id="btnOverMenu" style="margin-top:10px">В ГЛАВНОЕ МЕНЮ</button>
+      <div class="stat" style="margin-top:12px;font-size:13px;color:#8a8a8a">Ветер перемен вряд ли тебя подхватит...</div>
+    </div>
+  </div>
+
+  <div id="pause" class="hidden">
+    <div class="panel">
+      <h1 style="color:#9bff57">ПАУЗА</h1>
+      <div class="stat">Бой приостановлен</div>
+      <button class="start" id="btnResume">ПРОДОЛЖИТЬ</button>
+      <button class="start gear" id="btnToMenu" style="margin-top:10px">В ГЛАВНОЕ МЕНЮ</button>
+      <button class="start gear" id="btnQuit" style="margin-top:10px;background:linear-gradient(#6a3030,#4a2020)">ВЫЙТИ ИЗ ИГРЫ</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+(function(){
+const canvas=document.getElementById('view');
+const ctx=canvas.getContext('2d');
+
+/* ============ ЗВУКИ ============ */
+const SFX={
+  pistol:new Audio('audio/pistol.mp3'),
+  m4:new Audio('audio/m4.mp3'),
+  death:new Audio('audio/death.mp3'),
+  music:new Audio('audio/music.m4a'),
+};
+SFX.pistol.volume=1; SFX.m4.volume=1;
+SFX.music.loop=true; SFX.music.volume=0.5;
+function playShot(sf,rate){ try{sf.currentTime=0;sf.playbackRate=rate||1;sf.play();}catch(e){} }
+function playDeath(){ try{ const d=SFX.death.cloneNode(); d.volume=0.9; d.play(); }catch(e){} }
+
+/* ============ НАСТРОЙКИ (объявляется рано) ============ */
+let settings={
+  volShot:0.6, volMusic:0.5, volSfx:0.7,
+  res:420, fov:66, blood:1,
+  sens:0.0023, aimMode:'hold'
+};
+let playPickupVolume=0.7;
+
+/* Звук перезарядки — синтезируем через WebAudio (клики затвора) */
+function playReload(){
+  try{
+    const ac=new (window.AudioContext||window.webkitAudioContext)();
+    const master=ac.createGain(); master.gain.value=0.9; master.connect(ac.destination);
+    const t0=ac.currentTime+0.02;
+    function click(at,dur,freq,vol){
+      const o=ac.createOscillator(); o.type='square'; o.frequency.value=freq;
+      const g=ac.createGain(); o.connect(g); g.connect(master);
+      g.gain.setValueAtTime(vol,t0+at);
+      g.gain.exponentialRampToValueAtTime(0.001,t0+at+dur);
+      o.start(t0+at); o.stop(t0+at+dur);
+    }
+    function noise(at,dur,vol,cut){
+      const n=ac.createBufferSource();
+      const bu=ac.createBuffer(1,Math.ceil(ac.sampleRate*dur),ac.sampleRate);
+      const c=bu.getChannelData(0);
+      for(let i=0;i<c.length;i++) c[i]=(Math.random()*2-1);
+      n.buffer=bu;
+      const f=ac.createBiquadFilter(); f.type='bandpass'; f.frequency.value=cut; f.Q.value=1.5;
+      const g=ac.createGain(); g.gain.setValueAtTime(vol,t0+at);
+      g.gain.exponentialRampToValueAtTime(0.001,t0+at+dur);
+      n.connect(f); f.connect(g); g.connect(master);
+      n.start(t0+at); n.stop(t0+at+dur);
+    }
+    click(0.00,0.06,700,0.5); noise(0.00,0.08,0.35,1800);
+    click(0.20,0.07,360,0.6); noise(0.20,0.10,0.40,1000);
+    click(0.36,0.05,280,0.55);
+    click(0.48,0.06,850,0.45); noise(0.48,0.12,0.5,2600);
+  }catch(e){}
+}
+
+/* Короткий звук подбора предмета */
+function playPickup(){
+  try{
+    const ac=new (window.AudioContext||window.webkitAudioContext)();
+    const g=ac.createGain(); g.connect(ac.destination); g.gain.value=0.25*(playPickupVolume||0.7);
+    const t0=ac.currentTime;
+    [0,0.07,0.14].forEach((d,i)=>{
+      const o=ac.createOscillator(); o.type='triangle'; o.frequency.value=600+i*250;
+      const gg=ac.createGain(); o.connect(gg); gg.connect(g);
+      gg.gain.setValueAtTime(0.5,t0+d); gg.gain.exponentialRampToValueAtTime(0.001,t0+d+0.12);
+      o.start(t0+d); o.stop(t0+d+0.13);
+    });
+  }catch(e){}
+}
+/* Звук брони */
+function playArmorUp(){ try{ playPickup(); }catch(e){} }
+
+/* ============ СЛОЖНОСТЬ ============ */
+const DIFF={
+  easy:  { hp:200, dmgScale:0.5 },
+  normal:{ hp:100, dmgScale:1.0 },
+  hard:  { hp:60,  dmgScale:1.6 },
+};
+let difficulty='normal';
+
+/* ============ ОРУЖИЕ ============ */
+const WEAPONS={
+  pistol:{ name:'USP .45', magSize:12, fireRate:0.26, dmg:32, auto:false, laser:true, silencer:true },
+  m4:    { name:'M4A1',    magSize:30, fireRate:0.10, dmg:16, auto:true,  laser:true, silencer:true },
+};
+let weapons=[], curWeapon=0;
+function resetWeapons(){
+  weapons=[
+    { id:'pistol', mag:WEAPONS.pistol.magSize, reloading:false, rf:0, flash:0, recoil:0, bobPh:0 },
+    { id:'m4',     mag:WEAPONS.m4.magSize,     reloading:false, rf:0, flash:0, recoil:0, bobPh:0 },
+  ];
+  curWeapon=0;
+}
+
+/* ============ КАРТА ============ */
+const WALL_COLORS={1:[196,178,140],2:[168,146,110],3:[150,140,120],4:[130,150,160]};
+/* Процедурные текстуры стен: WALL_TEX[t] = Uint8Array[64*64*4], t=1..4 */
+let WALL_TEX=[];
+function buildWallTextures(){
+  const SIZE=64;
+  for(let t=1;t<=4;t++){
+    const buf=new Uint8Array(SIZE*SIZE*4);
+    const base=WALL_COLORS[t];
+    for(let y=0;y<SIZE;y++)for(let x=0;x<SIZE;x++){
+      let r=base[0],g=base[1],b=base[2];
+      if(t===1){ // кирпич с раствором
+        const brickH=16, mortar=2;
+        const row=Math.floor(y/brickH), ry=y%brickH;
+        const off=(row%2)*16;
+        const bx=(x+off)%36;
+        if(ry<mortar||bx<2){ r*=0.5;g*=0.5;b*=0.5; }
+        else { const n=((x*7+y*13)%7)/10; r+=n*24; g+=n*28; b+=n*28; }
+      } else if(t===2){ // доски ящика
+        const pl=16;
+        const px_=(x+(Math.floor(y/pl)%2?8:0))%pl;
+        if(px_<2){ r*=0.45;g*=0.45;b*=0.45; }
+        else { r+=((x*3+y*5)%11)-5; g+=((x*5+y*3)%11)-5; b+=((x*7)%13)-6; }
+      } else if(t===3){ // панель бетона
+        const chip=((x*11+y*7)^((x*y)%13))%14;
+        r=g=b=base[0]+(chip-7)*3;
+        if(((x+y)%9)<1){ r*=0.72;g*=0.72;b*=0.72; }
+      } else { // металл с заклёпками
+        const n=(x*3^y*5)%12;
+        const rivet=(x%16===8&&y%16===8);
+        r=base[0]+n*4;g=base[1]+n*3;b=base[2]+n*2;
+        if(rivet){ r=205;g=214;b=232; }
+        if((x+Math.floor(y/2))%16<2){ r*=0.55;g*=0.6;b*=0.64; }
+      }
+      const idx=(y*SIZE+x)*4;
+      buf[idx]=Math.max(0,Math.min(255,r));
+      buf[idx+1]=Math.max(0,Math.min(255,g));
+      buf[idx+2]=Math.max(0,Math.min(255,b));
+      buf[idx+3]=255;
+    }
+    WALL_TEX[t]=buf;
+  }
+}
+const MAP=[
+[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+[1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+[1,0,0,1,1,0,0,1,0,0,0,2,0,0,1,0,0,0,0,1,1,0,0,1],
+[1,0,0,1,0,0,0,1,0,0,0,2,0,0,1,0,0,4,0,1,0,0,0,1],
+[1,0,0,0,0,1,1,1,0,0,0,0,0,0,0,0,0,4,0,0,0,1,0,1],
+[1,0,1,0,0,0,0,0,0,0,1,0,0,1,0,0,0,4,0,0,0,1,0,1],
+[1,0,1,0,1,1,0,0,1,0,0,0,0,1,0,0,0,0,0,3,3,1,0,1],
+[1,0,0,0,0,1,0,0,1,0,0,2,0,0,0,1,0,0,0,3,3,1,0,1],
+[1,0,0,0,0,1,0,0,0,0,0,2,0,0,0,1,0,0,0,0,0,0,0,1],
+[1,0,1,1,0,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0,0,4,0,1],
+[1,0,0,0,0,0,0,1,0,0,0,0,0,1,0,0,1,1,0,0,0,4,0,1],
+[1,4,4,0,0,0,0,1,0,2,2,0,0,1,0,0,0,1,0,0,0,0,0,1],
+[1,4,4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,1,1,1,0,1],
+[1,0,0,0,1,1,0,0,1,0,0,0,0,0,0,1,0,0,0,0,0,0,0,1],
+[1,0,0,0,0,0,0,0,1,0,0,1,1,0,0,1,0,0,0,0,0,1,0,1],
+[1,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,1,0,0,1,0,1],
+[1,2,0,0,1,0,1,0,0,3,3,0,0,0,0,0,0,0,1,0,0,0,0,1],
+[1,2,0,0,1,0,0,0,0,3,3,0,0,1,0,1,0,0,0,0,0,4,0,1],
+[1,0,0,0,0,0,0,0,0,0,0,0,0,1,0,1,0,0,0,0,0,4,0,1],
+[1,0,1,1,1,0,0,0,0,0,0,4,0,1,0,0,0,0,0,0,1,1,0,1],
+[1,0,0,0,1,0,0,0,0,0,0,4,0,0,0,0,0,0,0,0,1,0,0,1],
+[1,0,0,0,0,0,1,1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,1],
+[1,0,1,0,0,0,0,0,0,0,0,0,0,1,0,0,1,0,0,1,0,0,0,1],
+[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+];
+const MAPW=MAP[0].length, MAPH=MAP.length;
+function isWall(x,y){ const a=MAP[y|0]; return !a||a[x|0]>0; }
+function cellAt(x,y){ return MAP[y|0][x|0]; }
+
+const enemies=[];
+
+/* Точки спавна — гарантированно открытые клетки (все соседи без стен),
+   в разных углах карты, вдали от старта игрока */
+const SPAWN_POINTS=[
+  [9.5,2.5],[15.5,2.5],[19.5,5.5],[19.5,9.5],
+  [5.5,10.5],[6.5,18.5],[17.5,20.5],[20.5,16.5],
+];
+function isSpawnClear(x,y){
+  if(cellAt(x,y)!==0) return false;
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+    if(cellAt(x+dx,y+dy)>0) return false;
+  }
+  return true;
+}
+let spawnIdx=0;
+function freeSpot(){
+  for(let k=0;k<SPAWN_POINTS.length*3;k++){
+    spawnIdx=(spawnIdx+1)%SPAWN_POINTS.length;
+    const p=SPAWN_POINTS[spawnIdx];
+    if(isSpawnClear(p[0]-0.5,p[1]-0.5)) return [p[0],p[1]];
+  }
+  for(let t=0;t<2000;t++){
+    const x=2+Math.random()*(MAPW-4), y=2+Math.random()*(MAPH-4);
+    if(cellAt(x,y)!==0) continue;
+    if(Math.hypot(x-px,y-py)<4) continue;
+    return [x+0.5,y+0.5];
+  }
+  return [MAPW-2.5,MAPH-2.5];
+}
+
+/* ============ СТОРОНЫ ============ */
+function shade(rgb,amt){ return 'rgb('+cl(rgb[0]+amt)+','+cl(rgb[1]+amt)+','+cl(rgb[2]+amt)+')'; }
+function cl(v){ return v<0?0:v>255?255:v|0; }
+
+/* ============ СПРАЙТЫ СОЛДАТ ============ */
+const SPRITES=[];
+let DIE_SPRITE=null;
+function buildSprites(){
+  const pal=[
+    // Террорист (беж/оливка)
+    { body:[128,112,72], top:[110,96,62], skin:[180,140,105], hel:[90,80,55], vest:[60,55,35], under:[100,90,60] },
+    // Контр-террорист (синий/тёмный)
+    { body:[70,80,105], top:[52,60,85], skin:[190,150,110], hel:[40,48,68], vest:[35,40,58], under:[48,56,80] },
+    // Террорист в маске (тёмный)
+    { body:[90,95,70], top:[75,80,60], skin:[70,60,45], hel:[55,58,42], vest:[40,40,25], under:[65,68,50] },
+  ];
+  for(let p=0;p<3;p++){
+    const c=document.createElement('canvas'); c.width=64; c.height=96;
+    const g=c.getContext('2d'); const C=pal[p]; const hx=32;
+    g.fillStyle='rgba(0,0,0,0.35)'; g.beginPath(); g.ellipse(hx,90,22,6,0,0,7); g.fill();
+    g.fillStyle=shade(C.under,-20); g.fillRect(20,68,9,20); g.fillRect(35,68,9,20);
+    g.fillStyle='#2b2b2b'; g.fillRect(18,86,12,5); g.fillRect(34,86,12,5);
+    // брюки/наколенники
+    g.fillStyle=shade(C.under,10); g.fillRect(19,74,11,8); g.fillRect(34,74,11,8);
+    // корпус / нагрудник (бронежилет)
+    g.fillStyle=C.body; g.fillRect(18,40,28,30);
+    g.fillStyle=C.vest; g.fillRect(20,42,16,18);
+    g.fillStyle=shade(C.vest,18); g.fillRect(20,42,4,18);
+    g.fillStyle='#222'; g.fillRect(38,44,3,14); // молния/планка
+    // пояс
+    g.fillStyle='#333'; g.fillRect(18,60,28,3);
+    // разгрузка (подсумки)
+    g.fillStyle=shade(C.vest,-12); g.fillRect(24,50,6,6); g.fillRect(32,50,6,6);
+    // голова
+    if(p===2){ // маска
+      g.fillStyle='#3a3328'; g.beginPath(); g.arc(hx,32,11,0,7); g.fill();
+      g.fillStyle='#2a241c'; g.fillRect(25,31,15,6);
+      g.fillStyle='#d8d8e0'; g.fillRect(27,34,4,3); g.fillRect(33,34,4,3); // глаза
+    } else {
+      g.fillStyle=C.skin; g.beginPath(); g.arc(hx,32,11,0,7); g.fill();
+    }
+    // бандана/повязка
+    g.fillStyle=C.top; g.beginPath(); g.arc(hx,28,12,Math.PI,0); g.fill();
+    g.fillStyle=shade(C.top,15); g.fillRect(20,21,24,5);
+    // очки/тёмные очки
+    g.fillStyle='#111'; g.fillRect(25,32,15,5);
+    // руки с оружием (автомат)
+    g.fillStyle=C.top; g.fillRect(15,44,6,22); g.fillRect(43,44,6,22);
+    // автомат (AK/M4)
+    g.strokeStyle='#101010'; g.lineWidth=5;
+    g.beginPath(); g.moveTo(14,68); g.lineTo(50,60); g.stroke();
+    g.strokeStyle='#3a3a3a'; g.lineWidth=3; g.beginPath(); g.moveTo(14,68); g.lineTo(50,60); g.stroke();
+    g.strokeStyle='#5a4a2a'; g.lineWidth=2; g.beginPath(); g.moveTo(30,63); g.lineTo(38,50); g.stroke(); // магазин
+    g.fillStyle=C.skin; g.fillRect(24,60,5,7); g.fillRect(40,56,5,7);
+    SPRITES[p]=c;
+  }
+  const d=document.createElement('canvas'); d.width=64; d.height=64; const dg=d.getContext('2d');
+  dg.fillStyle='rgba(0,0,0,0.3)'; dg.beginPath(); dg.ellipse(32,60,24,5,0,0,7); dg.fill();
+  dg.fillStyle='#556030'; dg.fillRect(10,44,44,12);
+  dg.fillStyle='#33401f'; dg.fillRect(20,38,24,10);
+  dg.fillStyle='#c9a380'; dg.beginPath(); dg.arc(18,52,8,0,7); dg.fill();
+  dg.fillStyle='#4a5055'; dg.beginPath(); dg.arc(15,49,9,Math.PI,0); dg.fill();
+  DIE_SPRITE=d;
+
+  // Спрайты подбираемых предметов и тайников
+  LOOT_SPRITES = drawLootSprites();
+}
+/* Спрайты лута: аптечка, патроны, броня, тайник(ящик) */
+let LOOT_SPRITES={};
+function drawLootSprites(){
+  const S={};
+  // Аптечка
+  let c=canvas_(32,32); let g=c.getContext('2d');
+  g.fillStyle='#1c1c1e'; g.fillRect(2,8,28,16);
+  g.fillStyle='#e8403f'; g.fillRect(5,11,22,10);
+  g.fillStyle='#fff'; g.fillRect(5,15,22,2); g.fillRect(14,11,3,10);
+  S.medkit=c;
+  // Патроны
+  c=canvas_(32,32); g=c.getContext('2d');
+  g.fillStyle='#d2b54a'; g.fillRect(4,8,10,18); g.fillRect(17,8,10,18);
+  g.fillStyle='#b89a34'; g.fillRect(7,12,4,6); g.fillRect(20,12,4,6);
+  S.ammo=c;
+  // Броня
+  c=canvas_(32,32); g=c.getContext('2d');
+  g.fillStyle='#4a9fdd'; g.fillRect(8,6,16,22);
+  g.fillStyle='#9fd8ff'; g.fillRect(11,10,10,4);
+  g.fillStyle='#2f6a9d'; g.fillRect(11,18,10,3);
+  S.armor=c;
+  // Ящик-тайник
+  c=canvas_(48,40); g=c.getContext('2d');
+  g.fillStyle='#6b5a3a'; g.fillRect(6,12,36,24);
+  g.fillStyle='#53452c'; g.fillRect(6,12,36,5);
+  g.fillStyle='#a08a52'; g.fillRect(20,12,8,24);
+  g.fillStyle='#3a382c'; g.fillRect(2,4,44,10);
+  S.crate=c;
+  return S;
+}
+function canvas_(w,h){ const c=document.createElement('canvas'); c.width=w; c.height=h; return c; }
+
+/* ============ ОРУЖИЕ НА ЭКРАНЕ ============ */
+let GUNS=[null,null];
+function drawGuns(){
+  // USP .45 с глушителем и лазером + рука
+  const a=document.createElement('canvas'); a.width=300; a.height=180; const c=a.getContext('2d');
+  c.translate(20,25);
+  drawHand(c,52,95);   // перчатка справа от рукояти
+  c.fillStyle='#2d2d31'; c.fillRect(40,66,100,16);
+  c.fillStyle='#232327'; c.fillRect(40,66,100,5);
+  c.fillStyle='#38383d'; c.fillRect(36,64,10,22);
+  c.fillStyle='#1d1d1f'; c.fillRect(50,78,22,34);
+  c.fillStyle='#333'; c.fillRect(52,80,12,30);
+  c.fillStyle='#444'; c.fillRect(80,60,20,14);
+  c.fillStyle='#3a3a3e'; c.fillRect(112,66,86,16);
+  c.fillStyle='#4a4a50'; c.fillRect(160,68,8,12);
+  c.fillStyle='#555'; c.fillRect(150,68,6,12);
+  c.fillStyle='#c02020'; c.fillRect(66,82,8,8);
+  c.fillStyle='#ff4444'; c.fillRect(68,84,4,4);
+  GUNS[0]=a;
+  // M4A1 с глушителем и лазером + рука
+  const m=document.createElement('canvas'); m.width=360; m.height=200; const mc=m.getContext('2d');
+  mc.translate(20,30);
+  drawHand(mc,110,110);   // рука под цевьём
+  mc.fillStyle='#2b2b2e'; mc.fillRect(30,76,130,20);
+  mc.fillStyle='#232326'; mc.fillRect(30,76,130,6);
+  mc.fillStyle='#1c1c1e'; mc.fillRect(20,84,26,34);
+  mc.fillStyle='#252528'; mc.fillRect(22,86,18,28);
+  mc.fillStyle='#333336'; mc.fillRect(150,80,80,12);
+  mc.fillStyle='#3d3d42'; mc.fillRect(150,82,80,4);
+  mc.fillStyle='#444'; mc.fillRect(44,96,20,20);
+  mc.fillStyle='#555'; mc.fillRect(48,98,14,16);
+  mc.fillStyle='#2b2b2e'; mc.fillRect(8,76,20,14);
+  mc.fillStyle='#333'; mc.fillRect(8,72,10,20);
+  mc.fillStyle='#444'; mc.fillRect(120,68,50,8);
+  mc.fillStyle='#666'; mc.fillRect(130,64,6,8);
+  mc.fillRect(160,64,6,8);
+  mc.fillStyle='#3a3a3e'; mc.fillRect(230,70,52,13);
+  mc.fillStyle='#333'; mc.fillRect(260,72,6,9);
+  mc.fillStyle='#2c2c30'; mc.fillRect(240,72,44,3);
+  mc.fillStyle='#c02020'; mc.fillRect(152,92,12,7);
+  mc.fillStyle='#ff4444'; mc.fillRect(160,94,4,3);
+  GUNS[1]=m;
+}
+/* Перчатка/рука, держащая оружие */
+function drawHand(g,hx,hy){
+  // запястье и ладонь
+  g.fillStyle='#3a3c42';
+  g.beginPath(); g.ellipse(hx,hy+16,18,14,0,0,7); g.fill();
+  // пальцы, обхватывающие рукоять/цевьё
+  g.fillStyle='#45484f';
+  for(let i=0;i<4;i++){
+    const px=hx-14+i*9, py=hy-4;
+    g.fillRect(px,py,7,18);
+  }
+  // большой палец
+  g.fillStyle='#3a3c42';
+  g.beginPath(); g.ellipse(hx+10,hy-6,6,10,0.4,0,7); g.fill();
+  // обшлаг рукава
+  g.fillStyle='#2c6e2c';
+  g.fillRect(hx-20,hy+20,26,12);
+  g.fillStyle='#216121'; g.fillRect(hx-20,hy+29,26,4);
+}
+/* Витрина главного меню: превью твоего оружия со скином + кейс со скинами */
+function drawShowcase(){
+  // ---- левое превью: текущее оружие со скином ----
+  const w0=0; // USP
+  const cur=SKINS.find(s=>s.id===equippedSkin[w0] && s.gun===w0);
+  const cg=document.getElementById('showGun'); if(!cg) return;
+  const cctx=cg.getContext('2d');
+  cctx.clearRect(0,0,cg.width,cg.height);
+  const gx=20, gy=30, gs=0.52;
+  // оружие (упрощённый USP)
+  const bodyCol=cur && cur.id!=='default' ? cur.col : '#2d2d31';
+  cctx.fillStyle=bodyCol; cctx.fillRect(gx+10,gy+20,90,14);
+  cctx.fillStyle=shade(hex2rgb(bodyCol),-18); cctx.fillRect(gx+10,gy+20,90,5);
+  cctx.fillStyle='#1f1f22'; cctx.fillRect(gx+18,gy+32,18,22);
+  cctx.fillStyle='#3f3f45'; cctx.fillRect(gx+42,gy+16,16,8);
+  cctx.fillStyle='#2e2e32'; cctx.fillRect(gx+58,gy+22,74,10);
+  // глушитель
+  cctx.fillStyle='#3c3c40'; cctx.fillRect(gx+58,gy+22,90,10);
+  cctx.fillStyle='#ff4444'; cctx.fillRect(gx+30,gy+34,6,5);
+  document.getElementById('showSkinName').textContent=(cur?cur.name:'ШТАТНЫЙ');
+
+  // ---- правое превью: кейс со скинами ----
+  const cc=document.getElementById('showCase'); if(!cc) return;
+  const cx2=cc.getContext('2d');
+  cx2.clearRect(0,0,cc.width,cc.height);
+  // корпус кейса
+  cx2.fillStyle='#5a4a2a'; cx2.fillRect(70,20,40,34);
+  cx2.fillStyle='#3f3520'; cx2.fillRect(70,20,40,5);
+  cx2.fillStyle='#8a6a2a'; cx2.fillRect(74,26,16,10);
+  cx2.fillStyle='#68602a'; cx2.fillRect(74,38,16,3);
+  cx2.fillStyle='#ffd94d'; cx2.font='9px monospace'; cx2.textAlign='center';
+  cx2.fillText('КЕЙС',90,64);
+  // мини-скины вокруг
+  const items=document.getElementById('caseItems'); items.innerHTML='';
+  SKINS.forEach(s=>{
+    if(s.id==='default') return;
+    const d=document.createElement('div'); d.className='ci'; d.style.background=s.col; d.title=s.name;
+    items.appendChild(d);
+  });
+}
+function hex2rgb(h){ try{ h=h.replace('#',''); return [parseInt(h.substr(0,2),16),parseInt(h.substr(2,2),16),parseInt(h.substr(4,2),16)]; }catch(e){ return [120,120,120]; } }
+
+/* ============ СОСТОЯНИЕ ============ */
+let px,py,pa=0,pz=0,vz=0,crouch=0,pcam=0,swing=0;
+function pitch(){ return pcam + pz*12 - crouch*34; }
+let hp=0,maxhp=0,armor=0,maxarmor=50,bob=0,moveSpd=0;
+let playing=false,gameOver=false;
+let wave=0,kills=0,score=0;
+let coins=0, ownedSkins=[], equippedSkin={0:'default',1:'default'};
+const SKINS=[
+  {id:'default', name:'ШТАТНЫЙ', gun:0, col:'#2d2d31'},
+  {id:'asiimov', name:'АСИИМОВ', gun:0, col:'#ff8a5a'},
+  {id:'dragon', name:'ДРАКОН', gun:1, col:'#c8322a'},
+  {id:'gold', name:'ЗОЛОТО', gun:1, col:'#e0b53a'},
+  {id:'neon', name:'НЕОН', gun:0, col:'#3af0c8'},
+  {id:'purple', name:'ПУРПУР', gun:1, col:'#a04ad0'},
+];
+let impacts=[];
+let blood=[];   // частицы крови (2D-физика: разлёт, гравитация)
+let wallBlood=[]; // стойкие пятна крови на стенах/полу: {x,y,z,size,alpha}
+let keys={};
+let autoShoot=false;
+let aiming=false;   // прицеливание (ПКМ)
+const FOV=Math.PI/2.7;
+const FOV_AIM=Math.PI/4.2;
+function currentFOV(){ return (aiming?0.62:1)*(settings.fov*Math.PI/180); }
+let RW=420,RH=300;
+let ZBUF=new Float32Array(RW);
+let loot=[];    // подбираемые предметы: {x,y,type,idle,t}
+let crates=[];  // тайники: {x,y,used,openT}
+/* ---------- Мультиплеер ---------- */
+let mpConn=null, mpSelfId=null, mpRoom='default', mpPlayers=[];
+let mpStatus='off', mpTick=0;
+let chatOpen=false, chatMsgs=[];
+let paused=false;
+
+/* ============ ВРАГ ============ */
+function spawnEnemies(n){
+  for(let i=0;i<n;i++){ const s=freeSpot(); enemies.push({
+    x:s[0],y:s[1],hp:35,speed:1.35,dmg:8,atkCd:Math.random(),spawnT:0.8,
+    dying:false,dieT:0,sprIdx:(Math.random()*3)|0,z:0,idleT:0.8,
+    camAngle:0,shootCd:Math.random()*0.5,muzzle:0,range:6
+  }); }
+}
+
+/* ============ ИГРА ============ */
+function startGame(diff){
+  difficulty=diff;
+  maxhp=DIFF[diff].hp; hp=maxhp; armor=0;
+  px=MAPW/2; py=MAPH/2; pa=0; pz=0; vz=0; bob=0;
+  enemies.length=0; impacts.length=0; kills=0; score=0; wave=0;
+  loot.length=0; crates.length=0;
+  gameOver=false; playing=true; autoShoot=false;
+  resetWeapons();
+  spawnCaches();
+  document.getElementById('menu').classList.add('hidden');
+  document.getElementById('hud').classList.remove('hidden');
+  document.getElementById('over').classList.add('hidden');
+  document.getElementById('dmg').style.opacity=0;
+  updateHud(); updateWeaponHud();
+  startWave();
+  try{ canvas.requestPointerLock&&canvas.requestPointerLock(); }catch(e){}
+}
+
+function startWave(){
+  wave++;
+  const n=3+(wave-1)*2;      // 1-я волна = 3, каждая следующая +2
+  coins+=5+wave;             // бонус за волну
+  spawnEnemies(n);
+  const b=document.getElementById('waveBanner');
+  b.textContent='ВОЛНА '+wave;
+  b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
+  updateHud();
+}
+
+/* Раскладываем тайники по карте */
+function spawnCaches(){
+  const spots=[];
+  for(let t=0;t<2000&&spots.length<5;t++){
+    const x=2+Math.random()*(MAPW-4), y=2+Math.random()*(MAPH-4);
+    if(cellAt(x,y)!==0) continue;
+    if(Math.hypot(x-px,y-py)<4) continue;
+    if(spots.some(s=>Math.hypot(s.x-x,s.y-y)<3)) continue;
+    const t=Math.random();
+    spots.push({x:x+0.5,y:y+0.5,
+      type:t<0.45?'med':t<0.75?'ammo':'armor',used:false,openT:0});
+  }
+  crates=spots;
+}
+
+/* Выпадание лута из убитого врага */
+function dropLoot(e){
+  const t=Math.random();
+  if(t<0.4){ loot.push({x:e.x,y:e.y,type:'med',idle:Math.random()*6,t:0}); }
+  else if(t<0.7){ loot.push({x:e.x,y:e.y,type:'ammo',idle:Math.random()*6,t:0}); }
+  else if(t<0.85){ loot.push({x:e.x,y:e.y,type:'armor',idle:Math.random()*6,t:0}); }
+}
+
+function showMsg(text){
+  const m=document.getElementById('msg');
+  m.textContent=text; m.style.display='block'; m.style.opacity=1;
+  clearTimeout(showMsg._t);
+  showMsg._t=setTimeout(()=>{ m.style.opacity=0; setTimeout(()=>m.style.display='none',400); },1200);
+}
+
+// Подбор предметов
+function tryPickup(){
+  for(let i=loot.length-1;i>=0;i--){
+    const it=loot[i];
+    if(Math.hypot(it.x-px,it.y-py)<0.6){
+      applyLoot(it.type); loot.splice(i,1);
+    }
+  }
+  // тайники
+  for(const c of crates){
+    if(c.used) continue;
+    if(Math.hypot(c.x-px,c.y-py)<0.8){
+      c.used=true; c.openT=0;
+      // выдать содержимое тайника
+      if(c.type==='med'){ addHp(35); showMsg('+35 ЗДОРОВЬЯ'); }
+      else if(c.type==='ammo'){ for(const w of weapons){ w.mag=WEAPONS[w.id].magSize; } showMsg('МАГАЗИНЫ ПОПОЛНЕНЫ'); }
+      else if(c.type==='armor'){ addArmor(35); showMsg('+35 БРОНИ'); }
+      playPickup();
+      updateHud();
+    }
+  }
+}
+function addHp(v){ hp=Math.min(maxhp,hp+v); }
+function addArmor(v){ armor=Math.min(maxarmor,armor+v); }
+function applyLoot(type){
+  if(type==='med'){ addHp(20); showMsg('+20 ЗДОРОВЬЯ'); }
+  else if(type==='ammo'){ for(const w of weapons){ w.mag=WEAPONS[w.id].magSize; } showMsg('ПАТРОНЫ'); }
+  else if(type==='armor'){ addArmor(20); showMsg('+20 БРОНИ'); }
+  playPickup(); updateHud();
+}
+
+function killEnemy(e,headshot){
+  if(e.dying) return; e.dying=true; e.dieT=0; kills++; playDeath(); dropLoot(e); tryWave();
+  const pts = headshot?100:50;
+  score+=pts;
+  coins+=headshot?5:2;
+  addKillFeed('убил врага', pts, headshot);
+  if(mpConn && mpConn.readyState===1){
+    try{ mpConn.send(JSON.stringify({type:'kill',pts:pts})); }catch(err){}
+  }
+}
+function tryWave(){
+  const alive=enemies.some(e=>!e.dying);
+  if(!alive && playing && !gameOver){
+    clearTimeout(tryWave._t);
+    tryWave._t=setTimeout(()=>{ if(playing&&!gameOver) startWave(); },1500);
+  }
+}
+
+function shoot(){
+  const w=weapons[curWeapon];
+  if(w.reloading) return;
+  if(w.mag<=0){ startReload(); return; }
+  w.mag--; w.flash=1; w.recoil=1;
+  const spec=WEAPONS[w.id];
+  const sv=settings.volShot;
+  if(w.id==='pistol'){ SFX.pistol.volume=(spec.silencer?0.35:1)*sv; playShot(SFX.pistol,1+(Math.random()-0.5)*0.06); }
+  else { SFX.m4.volume=(spec.silencer?0.3:1)*sv; playShot(SFX.m4,1+(Math.random()-0.5)*0.1); }
+  hitscan();
+  updateWeaponHud();
+  if(w.mag<=0 && !w.reloading) startReload();
+}
+
+function hitscan(){
+  const db=aiming?0.12:0.30;   // прицеливание повышает точность
+  // вертикальный прицел: pcam в пикселях питча -> высота "ленты" прицела
+  // 0 = центр врага (пояс), + = смотрит выше (голова)
+  const aimT = -(pcam) * 0.012;   // нормируем: 0..~1 при полном наклоне вверх
+  let best=null,bestD=1e9, bestHead=false;
+  for(const e of enemies){
+    if(e.dying) continue;
+    const dx=e.x-px, dy=e.y-py, d=Math.hypot(dx,dy);
+    if(d>14) continue;
+    let a=norm( Math.atan2(dy,dx)-pa );
+    if(d<0.6) a=0;
+    if(Math.abs(a)<db && d<bestD){
+      // хедшот: прицел выше центра спрайта (верхние 25%) и горизонтально наведён
+      const head = aimT > 0.25;
+      if(!wallBlocks(e.x,e.y)){ bestD=d; best=e; bestHead=head; }
+    }
+  }
+  if(best){
+    const base=WEAPONS[weapons[curWeapon].id].dmg;
+    const dmg = bestHead ? base*2 : base;
+    best.hp-=dmg;
+    const dirFrom=Math.atan2(best.y-py, best.x-px);
+    if(best.hp<=0&&!best.dying){ killEnemy(best,bestHead); spawnBlood(best.x,best.y,26,dirFrom); spawnWallBlood(best.x,best.y,1.3,0.7); }
+    else { impacts.push({x:best.x,y:best.y,t:0.25,r:10,head:bestHead}); spawnBlood(best.x,best.y,bestHead?12:6,dirFrom); }
+    if(bestHead) showHudText('ХЕДШОТ!' , 'head');
+    return;
+  }
+  // попадание в стену — кровавый след если бил рядом с врагом не попал (обычно просто стена)
+  impacts.push({wall:true,x:0,y:0,t:0.2,r:14});
+}
+function norm(a){ return ((a+Math.PI*5)%(Math.PI*2))-Math.PI; }
+function wallBlocks(tx,ty){
+  const d=Math.hypot(tx-px,ty-py), step=0.06, steps=Math.ceil(d/step);
+  for(let i=1;i<steps;i++){
+    const xx=px+(tx-px)*i/steps, yy=py+(ty-py)*i/steps;
+    if(cellAt(xx,yy)>0) return true;
+  }
+  return false;
+}
+
+function startReload(){
+  const w=weapons[curWeapon];
+  if(w.reloading||w.mag>=WEAPONS[w.id].magSize) return;
+  w.reloading=true; playReload(); updateHud();
+  const dur=w.id==='pistol'?1200:2000;
+  setTimeout(()=>{
+    if(!playing) return;
+    w.mag=WEAPONS[w.id].magSize; w.reloading=false; updateHud();
+  },dur);
+}
+
+function switchWeapon(i){
+  if(i===curWeapon) return; curWeapon=i; updateWeaponHud(); updateHud();
+}
+
+function damagePlayer(v){
+  let dmg=v;
+  if(armor>0){
+    const absorbed=Math.min(armor,dmg*0.6);
+    armor-=absorbed; dmg-=absorbed;
+    if(armor<0)armor=0;
+  }
+  hp-=dmg;
+  const h=document.getElementById('hurt');
+  h.classList.remove('show'); void h.offsetWidth; h.classList.add('show');
+  showDmg(Math.round(dmg));
+  if(hp<=0&&!gameOver){ hp=0; gameOver=true; endGame(); }
+}
+function showDmg(v){
+  const d=document.getElementById('dmg'); d.textContent='-'+v; d.style.opacity=1;
+  clearTimeout(showDmg._t); showDmg._t=setTimeout(()=>{d.style.opacity=0;},300);
+}
+function showHudText(txt,kind){
+  const m=document.getElementById('msg');
+  m.textContent=txt;
+  m.style.color=kind==='head'?'#ffb74d':'#ffe9a8';
+  m.style.borderColor=kind==='head'?'#c8963a':'#8a7a3a';
+  m.style.display='block'; m.style.opacity=1;
+  clearTimeout(showHudText._t);
+  showHudText._t=setTimeout(()=>{ m.style.opacity=0; setTimeout(()=>{m.style.display='none';},400); },900);
+}
+function addKillFeed(text,pts,headshot){
+  const kf=document.getElementById('killfeed');
+  const el=document.createElement('div');
+  el.className='ch';
+  el.style.color=headshot?'#ffb74d':'#cfe8d0';
+  el.textContent='+'+pts+' — '+text+(headshot?' (ОГОЛОВЬЕ)':'');
+  kf.appendChild(el);
+  while(kf.children.length>4) kf.removeChild(kf.firstChild);
+  setTimeout(()=>{ try{ kf.removeChild(el); }catch(e){} },3000);
+}
+function endGame(){
+  // CS:GO-стиль смерти: плавное затемнение, затем экран смерти или возрождение в МП
+  const df=document.getElementById('deathflash');
+  df.classList.remove('ing'); void df.offsetWidth; df.classList.add('ing');
+  document.exitPointerLock&&document.exitPointerLock();
+  clearTimeout(endGame._t);
+  endGame._t=setTimeout(()=>{
+    if(mpStatus==='on'){ // в мультиплеере — возрождение в следующем раунде
+      respawn();
+      return;
+    }
+    document.getElementById('fWave').textContent=wave;
+    document.getElementById('fKills').textContent=kills;
+    document.getElementById('fScore').textContent=score;
+    document.getElementById('over').classList.remove('hidden');
+  },1500);
+}
+function respawn(){
+  dfr(false);
+  gameOver=false; hp=maxhp; armor=0;
+  px=MAPW/2; py=MAPH/2; pa=0; pcam=0; pz=0; vz=0;
+  playing=true;
+  showHudText('ВОЗРОЖДЕНИЕ');
+  updateHud();
+  try{ canvas.requestPointerLock&&canvas.requestPointerLock(); }catch(e){}
+}
+function dfr(on){
+  const df=document.getElementById('deathflash');
+  df.classList.toggle('ing',on);
+}
+function setPause(v){
+  paused=v;
+  const p=document.getElementById('pause');
+  p.classList.toggle('hidden',!v);
+  if(v){ document.exitPointerLock&&document.exitPointerLock(); }
+  else{ try{ canvas.requestPointerLock&&canvas.requestPointerLock(); }catch(e){} }
+}
+function toMenu(){
+  clearTimeout(endGame._t);
+  paused=false;
+  playing=false; gameOver=false;
+  enemies.length=0;
+  dfr(false);
+  document.getElementById('hud').classList.add('hidden');
+  document.getElementById('over').classList.add('hidden');
+  document.getElementById('menu').classList.remove('hidden');
+  document.getElementById('pause').classList.add('hidden');
+}
+document.getElementById('btnResume').addEventListener('click',()=>setPause(false));
+document.getElementById('btnToMenu').addEventListener('click',toMenu);
+document.getElementById('btnOverMenu').addEventListener('click',toMenu);
+document.getElementById('btnQuit').addEventListener('click',()=>{
+  try{ if(window.pywebview && window.pywebview.api && window.pywebview.api.quit){ window.pywebview.api.quit(); return; } }catch(e){}
+  try{ window.close(); }catch(e){}
+});
+
+/* ============ UPDATE ============ */
+function update(dt){
+  if(gameOver||!playing||paused) return;
+  // движение
+  const F=keys['w']||keys['W']||keys['ц']||keys['Ц'];
+  const B=keys['s']||keys['S']||keys['ы']||keys['Ы'];
+  const L=keys['a']||keys['A']||keys['ф']||keys['Ф'];
+  const R=keys['d']||keys['D']||keys['в']||keys['В'];
+  const run=keys['shift'];
+  const sp=(2.6+(run?2.6:0))*dt*(aiming?0.55:1);
+  let mx=0,my=0;
+  if(F){mx+=Math.cos(pa);my+=Math.sin(pa);}
+  if(B){mx-=Math.cos(pa);my-=Math.sin(pa);}
+  if(L){mx+=Math.cos(pa-Math.PI/2);my+=Math.sin(pa-Math.PI/2);}
+  if(R){mx-=Math.cos(pa-Math.PI/2);my-=Math.sin(pa-Math.PI/2);}
+  const len=Math.hypot(mx,my);
+  if(len>0){ mx/=len;my/=len; moveSpd=(run?2.6:1.4); bob+=dt*10*(run?1.6:1); }
+  else { bob*=0.86; moveSpd=0; }
+  tryMove(px+mx*sp,py+my*sp);
+
+  // прыжок
+  if(keys[' ']){ if(pz<=0.01){ vz=4.4; } keys[' ']=false; }
+  pz+=vz*dt; vz-=11*dt; if(pz<0){pz=0;vz=0;}
+  // приседание (Ctrl / C)
+  const ck=keys['control']||keys['ctrl']||keys['c']||keys['с'];
+  const ct=(ck && pz<=0.01)?1:0;
+  crouch+=(ct-crouch)*Math.min(1,dt*10);
+  if(ct===0 && crouch<0.02) crouch=0;
+
+  // оружие
+  for(const w of weapons){ if(w.flash>0)w.flash=Math.max(0,w.flash-dt*9); if(w.recoil>0)w.recoil=Math.max(0,w.recoil-dt*6); w.bobPh=bob; }
+  swing*=0.88; if(Math.abs(swing)<0.5) swing=0;
+
+  // враги
+  for(const e of enemies){
+    if(e.dying){ e.dieT+=dt; continue; }
+    if(e.spawnT>0) e.spawnT-=dt;
+    const dx=px-e.x, dy=py-e.y, d=Math.hypot(dx,dy);
+    if(d>0.85 && e.spawnT<=0){
+      const sp=e.speed*dt*(difficulty==='hard'?1.3:1);
+      let vx=dx/d, vy=dy/d;
+      let moved=false;
+      if(!isWall(e.x+vx*sp,e.y)){ e.x+=vx*sp; moved=true; }
+      if(!isWall(e.x,e.y+vy*sp)){ e.y+=vy*sp; moved=true; }
+      if(!moved){
+        const px2=-vy, py2=vx;
+        if(!isWall(e.x+px2*sp,e.y)) e.x+=px2*sp;
+        else if(!isWall(e.x-px2*sp,e.y)) e.x-=px2*sp;
+        else if(!isWall(e.x,e.y+py2*sp)) e.y+=py2*sp;
+        else if(!isWall(e.x,e.y-py2*sp)) e.y-=py2*sp;
+      }
+    }
+    e.atkCd-=dt;
+    e.shootCd-=dt;
+    if(e.muzzle>0) e.muzzle=Math.max(0,e.muzzle-dt*8);
+    // поворот камеры врага к игроку (плавно)
+    const targetA=Math.atan2(py-e.y, px-e.x);
+    let da=targetA-e.camAngle;
+    while(da>Math.PI)da-=Math.PI*2;
+    while(da<-Math.PI)da+=Math.PI*2;
+    e.camAngle+=da*Math.min(1,dt*8);
+    // дальний бой: враг стреляет когда навёлся; НО через стены тоже (CS-стиль)
+    const aligned=Math.abs(da)<0.3;
+    const blocked=wallBlocks(e.x,e.y);
+    if(d>0.9 && d<e.range && e.shootCd<=0 && e.spawnT<=0 && aligned){
+      e.shootCd=0.8+Math.random()*0.7; e.muzzle=1;
+      // шанс попадания: ниже если нет прямой видимости (через стену)
+      const hitChance=blocked? Math.max(0.10, 1-d/e.range*0.8) : Math.max(0.35, 1-d/e.range*0.6);
+      if(Math.random()<hitChance) damagePlayer(e.dmg*DIFF[difficulty].dmgScale);
+    }
+    // ближний бой
+    if(d<1.15 && e.atkCd<=0 && e.spawnT<=0){ e.atkCd=1.0; damagePlayer(e.dmg*DIFF[difficulty].dmgScale); }
+  }
+  // импульсы
+  for(let i=impacts.length-1;i>=0;i--){ impacts[i].t-=dt; if(impacts[i].t<=0) impacts.splice(i,1); }
+  updateBlood(dt);
+  mpUpdate(dt);
+  // лут и тайники
+  for(const it of loot){ it.idle+=dt; }
+  tryPickup();
+  updateHud();
+}
+function sign(v){ return v<0?-1:1; }
+function tryMove(nx,ny){
+  if(!isWall(nx,py)) px=nx;
+  if(!isWall(px,ny)) py=ny;
+}
+
+/* ============ HUD ============ */
+function updateHud(){
+  if(!playing&&!gameOver) return;
+  document.getElementById('hpfill').style.width=Math.max(0,hp/maxhp*100)+'%';
+  document.getElementById('hpnum').textContent=Math.max(0,Math.ceil(hp))+'/'+maxhp;
+  document.getElementById('armfill').style.width=Math.max(0,armor/maxarmor*100)+'%';
+  document.getElementById('armnum').textContent=Math.max(0,Math.ceil(armor))+'/'+maxarmor;
+  document.getElementById('waveN').textContent=wave;
+  document.getElementById('waveEn').textContent=enemies.filter(e=>!e.dying).length;
+  document.getElementById('scoreN').textContent=score;
+  const w=weapons[curWeapon];
+  document.getElementById('ammoMag').textContent=w.mag;
+  document.getElementById('reloadTxt').classList.toggle('show',w.reloading);
+}
+function updateWeaponHud(){
+  document.getElementById('weaponName').textContent=WEAPONS[weapons[curWeapon].id].name;
+}
+
+/* ============ РЕНДЕР: РЕЙКАСТИНГ ============ */
+function render(){
+  if(!playing && !gameOver) return;
+  if(paused){ return; }
+  RW=settings.res; RH=Math.round(settings.res*300/420);
+  canvas.width=RW; canvas.height=RH;
+  const img=ctx.getImageData(0,0,RW,RH), data=img.data;
+  ZBUF=new Float32Array(RW);
+  const skyT=[120,180,225],skyB=[238,220,190],flT=[176,156,120],flB=[140,122,96];
+  for(let y=0;y<RH;y++){
+    const t=y/RH; let r,g,b;
+    if(t<0.5){const f=t*2;r=skyT[0]+(skyB[0]-skyT[0])*f;g=skyT[1]+(skyB[1]-skyT[1])*f;b=skyT[2]+(skyB[2]-skyT[2])*f;}
+    else{const f=(t-0.5)*2;r=flT[0]+(flB[0]-flT[0])*f;g=flT[1]+(flB[1]-flT[1])*f;b=flT[2]+(flB[2]-flT[2])*f;}
+    const off=y*RW;
+    for(let x=0;x<RW;x++){const p=(off+x)*4;data[p]=r;data[p+1]=g;data[p+2]=b;data[p+3]=255;ZBUF[x]=1e9;}
+  }
+  for(let x=0;x<RW;x++){
+    const camX=(2*x/RW-1)*Math.tan(currentFOV()/2);
+    const rdx=Math.cos(pa)-Math.sin(pa)*camX;
+    const rdy=Math.sin(pa)+Math.cos(pa)*camX;
+    let mapX=px|0, mapY=py|0;
+    const ddX=Math.abs(1/rdx), ddY=Math.abs(1/rdy);
+    let stepX,stepY,sdX,sdY;
+    if(rdx<0){stepX=-1;sdX=(px-mapX)*ddX;}else{stepX=1;sdX=(mapX+1-px)*ddX;}
+    if(rdy<0){stepY=-1;sdY=(py-mapY)*ddY;}else{stepY=1;sdY=(mapY+1-py)*ddY;}
+    let hit=0,side=0,guard=0;
+    while(hit===0&&guard++<256){
+      if(sdX<sdY){sdX+=ddX;mapX+=stepX;side=0;}else{sdY+=ddY;mapY+=stepY;side=1;}
+      if(mapX<0||mapY<0||mapX>=MAPW||mapY>=MAPH)break;
+      if(MAP[mapY][mapX]>0)hit=MAP[mapY][mapX];
+    }
+    let perp=side===0?sdX-ddX:sdY-ddY; if(perp<0.01)perp=0.01;
+    ZBUF[x]=perp;
+    const lineH=RH/perp;
+    const pt=pitch();
+    const drawStart=RH/2-lineH/2-pt, drawEnd=RH/2+lineH/2-pt;
+    // позиция вдоль стены (для текстуры)
+    let wallX;
+    if(side===0) wallX = py + perp*rdy;
+    else wallX = px + perp*rdx;
+    wallX-=Math.floor(wallX);
+    const texX=Math.floor(wallX*64);
+    const distShade=Math.max(0.12,1-perp/16);
+    const sideShade=side===1?0.72:1;
+    const tex=WALL_TEX[hit];
+    let y0=Math.max(0,drawStart|0), y1=Math.min(RH-1,drawEnd|0);
+    if(tex){
+      for(let y=y0;y<=y1;y++){
+        const tx=(y-drawStart)/Math.max(1,drawEnd-drawStart);
+        const texY=Math.floor(tx*64);
+        const idx=(texY*64+texX)*4;
+        const br=distShade*sideShade;
+        const p=(y*RW+x)*4;
+        data[p]=tex[idx]*br;data[p+1]=tex[idx+1]*br;data[p+2]=tex[idx+2]*br;data[p+3]=255;
+      }
+    } else {
+      const col=WALL_COLORS[hit]||[120,120,120];
+      for(let y=y0;y<=y1;y++){
+        const tx=(y-drawStart)/Math.max(1,drawEnd-drawStart);
+        const sh=((tx*8)|0)%2===0?1:0.85;
+        const br=distShade*sideShade*sh;
+        const p=(y*RW+x)*4;
+        data[p]=col[0]*br;data[p+1]=col[1]*br;data[p+2]=col[2]*br;data[p+3]=255;
+      }
+    }
+  }
+  ctx.putImageData(img,0,0);
+  renderSprites();
+  renderPlayers();
+  renderLoot();
+  renderLaser();
+  renderImpacts();
+  renderBlood();
+  renderWallBlood();
+  renderGun();
+  document.getElementById('hud').classList.toggle('aim',aiming);
+  // прицел следует за вертикальным наклоном (в пикселях, примерно как pitch)
+  document.getElementById('crosshair').style.setProperty('--cdy', (-pcam*2)+'px');
+}
+/* ---------- Кровь: физические брызги ---------- */
+function spawnBlood(x,y,amount,dirAngle){
+  if(settings.blood===0) return;
+  for(let i=0;i<amount;i++){
+    const ang=dirAngle!==undefined? dirAngle+(Math.random()-0.5)*1.4 : Math.random()*Math.PI*2;
+    const spd=0.5+Math.random()*2.2;
+    blood.push({
+      x:x, y:y,                 // позиция в мире (плоскость)
+      z:0.6+Math.random()*0.5,  // высота над полом
+      vx:Math.cos(ang)*spd,
+      vy:Math.sin(ang)*spd,
+      vz:1.0+Math.random()*1.8, // вертикальная скорость вверх
+      life:0.4+Math.random()*0.5, t:0, s:1+Math.random()*3
+    });
+  }
+}
+function updateBlood(dt){
+  const g=7.5*dt;
+  for(let i=blood.length-1;i>=0;i--){
+    const b=blood[i];
+    b.t+=dt;
+    b.vz-=g;
+    b.x+=b.vx*dt; b.y+=b.vy*dt;
+    b.z+=b.vz*dt;
+    if(b.z<0.05){ b.z=0.05; b.vz*= -0.4; }   // отскок от пола
+    if(b.t>=b.life) blood.splice(i,1);
+  }
+}
+/* Пятно крови у точки попадания (на стене/полу), как в Doom */
+function spawnWallBlood(x,y,z,size){
+  if(settings.blood===0) return;
+  if(wallBlood.length>40) wallBlood.shift();
+  wallBlood.push({x:x,y:y,z:z||1.4,size:size||0.5,alpha:0.9});
+}
+function renderBlood(){
+  for(const b of blood){
+    const dx=b.x-px,dy=b.y-py,d=Math.hypot(dx,dy);
+    if(d>6||d<0.15) continue;
+    const a=norm(Math.atan2(dy,dx)-pa);
+    if(Math.abs(a)>1.1) continue;
+    const sx=((a/(currentFOV()/2))*0.5+0.5)*RW;
+    const distPx=RH/d;              // м-пиксель приписывание
+    // вертикальная проекция: 0.5 — уровень взгляда, выше цента уменьшаем
+    const worldH = b.z;             // ~0.05..2.5+ (высота смещения)
+    const pt=pitch();
+    const centerY=RH/2-pt;
+    // насколько высоко точка: разница мирового «выше взгляда» -> вверх на экране
+    const sy = centerY - (worldH-0.6)*distPx*0.5;
+    const size=Math.max(1,distPx*0.025)*b.s;
+    const alpha=Math.max(0,1-b.t/b.life);
+    ctx.fillStyle='rgba(150,12,14,'+alpha+')';
+    ctx.beginPath(); ctx.arc(sx,sy,size,0,7); ctx.fill();
+    if(b.s>2){ // длинная капля — след
+      ctx.strokeStyle='rgba(150,12,14,'+(alpha*0.5)+')'; ctx.lineWidth=size*0.6;
+      ctx.beginPath(); ctx.moveTo(sx,sy); ctx.lineTo(sx-b.vx*20, sy+b.vz*20); ctx.stroke();
+    }
+  }
+}
+/* Стойкие пятна крови на стенах/полу (как в Doom) */
+function renderWallBlood(){
+  for(const wb of wallBlood){
+    const dx=wb.x-px,dy=wb.y-py,d=Math.hypot(dx,dy);
+    if(d>10||d<0.2) continue;
+    const a=norm(Math.atan2(dy,dx)-pa);
+    if(Math.abs(a)>1.05) continue;
+    const sx=((a/(currentFOV()/2))*0.5+0.5)*RW;
+    const distPx=RH/d;
+    const sy=RH/2-pitch() - (wb.z-0.6)*distPx*0.5;
+    const size=Math.max(1.5,distPx*wb.size*0.06);
+    ctx.globalAlpha=wb.alpha*0.8;
+    // неровное пятно из нескольких капель
+    ctx.fillStyle='rgb(130,10,12)';
+    ctx.beginPath(); ctx.arc(sx,sy,size,0,7); ctx.fill();
+    ctx.fillStyle='rgb(100,8,10)';
+    ctx.beginPath(); ctx.arc(sx-size*0.4,sy+size*0.3,size*0.5,0,7); ctx.fill();
+    ctx.beginPath(); ctx.arc(sx+size*0.5,sy-size*0.2,size*0.35,0,7); ctx.fill();
+    ctx.globalAlpha=1;
+  }
+}
+/* Лазерный прицел — короткий луч от ствола к точке прицеливания */
+function renderLaser(){
+  const spec=WEAPONS[weapons[curWeapon].id];
+  if(!spec.laser&&!aiming) return;
+  const cw=RW, ch=RH;
+  const dirX=Math.cos(pa), dirY=Math.sin(pa);
+  // расстояние до ближайшего врага по лучу
+  let hitEnemy=null, wallD=14;
+  for(const e of enemies){
+    if(e.dying) continue;
+    const d=Math.hypot(e.x-px,e.y-py);
+    const a=norm(Math.atan2(e.y-py,e.x-px)-pa);
+    if(Math.abs(a)<0.35 && d<wallD && !wallBlocks(e.x,e.y)){ hitEnemy=e; wallD=d; }
+  }
+  // высота прицела (низ/верх)
+  const aimY = -(pcam)*0.02;          // -0.3..+0.3
+  const sy0 = ch/2 - pitch() - aimY*ch*0.4;
+  // компактная длина: ~18% ширины экрана + до цели
+  const lenPx = Math.min(0.20*cw, (wallD>12?7:wallD) * (cw/(Math.tan(currentFOV()/2)*2)) * 0.5 * 0.9);
+  // старт у правого нижнего края оружия, к центру
+  const bx = cw*0.52, by = ch*0.62 - pitch();
+  ctx.strokeStyle='rgba(255,40,40,0.9)';
+  ctx.lineWidth=1.4;
+  ctx.shadowColor='rgba(255,60,60,0.9)'; ctx.shadowBlur=4;
+  ctx.beginPath();
+  ctx.moveTo(bx, by);
+  const ex = cw/2 - dirX*lenPx*0.3, ey = sy0 + dirY*0;
+  ctx.lineTo(cw/2, sy0);
+  ctx.stroke();
+  ctx.shadowBlur=0;
+  // красная точка на цели / конце
+  ctx.fillStyle='rgba(255,45,45,0.95)';
+  ctx.beginPath(); ctx.arc(cw/2, sy0, 2.5, 0, 7); ctx.fill();
+}
+/* Рендер подбираемых предметов и тайников */
+/* Другие игроки в мультиплеере — голубые силуэты */
+function renderPlayers(){
+  const cw=RW,ch=RH, scale=ctx.canvas.width/cw;
+  if(!mpPlayers.length) return;
+  const list=[];
+  for(const p of mpPlayers){
+    if(mpSelfId!==null && p.id===mpSelfId) continue; // не рисуем себя
+    const dx=p.x-px,dy=p.y-py,d=Math.hypot(dx,dy);
+    if(d>15) continue;
+    list.push({p,d,a:norm(Math.atan2(dy,dx)-pa)});
+  }
+  list.sort((A,B)=>B.d-A.d);
+  for(const it of list){
+    if(Math.abs(it.a)>1.05) continue;
+    const sx=((it.a/(currentFOV()/2))*0.5+0.5)*cw;
+    const sH=(ch/it.d)*1.1;
+    const sW=sH*0.5;
+    const top=ch/2-sH/2-pitch();
+    let vis=0,tot=0;
+    let x0=Math.floor(sx-sW/2),x1=Math.floor(sx+sW/2);
+    for(let x=Math.max(0,x0);x<Math.min(cw,x1);x++){ tot++; if(ZBUF[x]>=it.d) vis++; }
+    if(tot===0) continue;
+    ctx.globalAlpha=Math.max(0,vis/tot);
+    // силуэт игрока (голубой)
+    const grd=ctx.createLinearGradient(0,top,0,top+sH);
+    grd.addColorStop(0,'rgba(80,160,220,0.95)');
+    grd.addColorStop(0.5,'rgba(40,110,180,0.95)');
+    grd.addColorStop(1,'rgba(20,60,120,0.95)');
+    ctx.fillStyle=grd;
+    ctx.fillRect(x0,top,sW,sH);
+    // голова
+    ctx.fillStyle='rgba(210,180,140,0.95)';
+    ctx.beginPath(); ctx.arc(sx,top+sH*0.14,sW*0.22,0,7); ctx.fill();
+    // направление взгляда игрока
+    const relDir=norm(it.p.a-pa);
+    ctx.fillStyle='rgba(255,255,200,0.9)';
+    ctx.beginPath(); ctx.arc(sx+Math.sin(relDir)*sW*0.4, top+sH*0.3, 2.5*scale,0,7); ctx.fill();
+    // ник
+    ctx.globalAlpha=1;
+    ctx.fillStyle='#9fd8ff';
+    ctx.font=(9*scale)+'px monospace';
+    ctx.textAlign='center';
+    ctx.fillText(it.p.name||'?', sx, top-4*scale);
+  }
+  ctx.globalAlpha=1;
+}
+function renderLoot(){
+  const cw=RW,ch=RH;
+  const list=[];
+  for(const it of loot){
+    const dx=it.x-px,dy=it.y-py,d=Math.hypot(dx,dy);
+    if(d>8) continue;
+    const a=norm(Math.atan2(dy,dx)-pa);
+    if(Math.abs(a)>1.15) continue;
+    list.push({obj:it,type:it.type,d,a,bobY:Math.sin(it.idle*3)*0.06});
+  }
+  for(const c of crates){
+    if(c.used) continue;
+    const dx=c.x-px,dy=c.y-py,d=Math.hypot(dx,dy);
+    if(d>14) continue;
+    const a=norm(Math.atan2(dy,dx)-pa);
+    if(Math.abs(a)>1.15) continue;
+    list.push({obj:c,type:'crate',d,a,bobY:0});
+  }
+  list.sort((A,B)=>B.d-A.d);
+  for(const it of list){
+    const spr=it.type==='crate'?LOOT_SPRITES.crate:LOOT_SPRITES[it.type];
+    if(!spr) continue;
+    const sx=((it.a/(currentFOV()/2))*0.5+0.5)*cw;
+    const sH=(ch/it.d)*0.9*(it.type==='crate'?1.3:1);
+    const sW=sH*(spr.width/spr.height);
+    const top=ch/2-sH/2-pitch()+it.bobY*ch;
+    const x0=Math.floor(sx-sW/2),x1=Math.floor(sx+sW/2);
+    let vis=0,tot=0;
+    for(let x=Math.max(0,x0);x<Math.min(cw,x1);x++){ tot++; if(ZBUF[x]>=it.d) vis++; }
+    if(tot===0) continue;
+    ctx.globalAlpha=Math.max(0,vis/tot);
+    ctx.drawImage(spr,x0,top,sW,sH);
+    ctx.globalAlpha=1;
+  }
+}
+function renderImpacts(){
+  const scale=ctx.canvas.width/RW;
+  for(const im of impacts){
+    if(im.wall){ ctx.strokeStyle='rgba(255,230,150,0.9)'; ctx.lineWidth=2*scale;
+      ctx.beginPath(); ctx.arc(RW/2, RH/2, im.r*scale, 0, 7); ctx.stroke(); continue; }
+    const dx=im.x-px,dy=im.y-py,d=Math.hypot(dx,dy);
+    if(d<0.2||d>12) continue;
+    const a=norm(Math.atan2(dy,dx)-pa);
+    if(Math.abs(a)>1.2) continue;
+    const sx=((a/(currentFOV()/2))*0.5+0.5)*RW;
+    const lineH=RH/d;
+    const sy=RH/2-pitch();
+    ctx.fillStyle='rgba(255,210,90,0.9)';
+    ctx.beginPath(); ctx.arc(sx,sy,Math.max(2,lineH*0.04)*scale,0,7); ctx.fill();
+  }
+}
+function renderSprites(){
+  const cw=RW,ch=RH, scale=ctx.canvas.width/cw;
+  const list=[];
+  for(const e of enemies){
+    const dx=e.x-px,dy=e.y-py,d=Math.hypot(dx,dy);
+    if(d>15) continue;
+    list.push({e,d,a:norm(Math.atan2(dy,dx)-pa)});
+  }
+  list.sort((A,B)=>B.d-A.d);
+  for(const it of list){
+    const e=it.e;
+    if(Math.abs(it.a)>1.05) continue;
+    const spr=e.dying?DIE_SPRITE:SPRITES[e.sprIdx];
+    const sx=((it.a/(currentFOV()/2))*0.5+0.5)*cw;
+    const sH=(ch/it.d)*1.05;
+    const sW=sH*(spr.width/spr.height);
+    const top=ch/2-sH/2-pitch();
+    const x0=Math.floor(sx-sW/2),x1=Math.floor(sx+sW/2);
+    // маскировка по z-buffer: ищем видимую долю
+    let vis=0,tot=0;
+    for(let x=Math.max(0,x0);x<Math.min(cw,x1);x++){ tot++; if(ZBUF[x]>=it.d) vis++; }
+    if(tot===0) continue;
+    ctx.globalAlpha=vis/tot;
+    ctx.drawImage(spr,x0,top,sW,sH);
+    ctx.globalAlpha=1;
+    if(!e.dying){
+      // стрелка — направление взгляда врага (поворот камеры)
+      const relDir=norm(e.camAngle-pa);
+      const arrowX=sx+Math.sin(relDir)*sW*0.25;
+      const arrowY=top+sH*0.16;
+      ctx.fillStyle='rgba(255,220,120,0.85)';
+      ctx.beginPath();
+      ctx.arc(arrowX,arrowY,3*scale,0,7); ctx.fill();
+      // вспышка выстрела врага
+      if(e.muzzle>0){
+        const mf=(6+e.muzzle*30)*scale;
+        const mx=sx+Math.sin(relDir)*sW*0.3;
+        const my=top+sH*0.25;
+        const grd=ctx.createRadialGradient(mx,my,0,mx,my,mf);
+        grd.addColorStop(0,'rgba(255,240,180,0.9)');
+        grd.addColorStop(1,'rgba(255,160,40,0)');
+        ctx.fillStyle=grd; ctx.beginPath(); ctx.arc(mx,my,mf,0,7); ctx.fill();
+      }
+    }
+    if(!e.dying&&it.d<12){
+      const barW=sW*0.7,bx=x0+sW*0.15,by=top-8*scale;
+      if(by>2){ const p=e.hp/35;
+        ctx.fillStyle='rgba(0,0,0,0.6)';ctx.fillRect(bx,by,barW,4*scale);
+        ctx.fillStyle=p>0.5?'#5cd94d':p>0.25?'#ffd94d':'#ff5a4d';
+        ctx.fillRect(bx,by,barW*p,4*scale); }
+    }
+  }
+}
+function renderGun(){
+  const w=weapons[curWeapon], cw=RW, ch=RH, scale=ctx.canvas.width/cw;
+  const g=GUNS[curWeapon]; if(!g) return;
+  const bobY=Math.abs(Math.cos(w.bobPh))*5;
+  const rec=w.recoil*14;
+  // оружие следует за камерой: сдвиг по swing (гориз.) и pcam (верт.)
+  const camX=swing*0.9*scale;
+  const camY=pcam*0.55*scale;
+  const S=(curWeapon===1?1.35:1.4)*scale;
+  const dw=g.width*S, dh=g.height*S;
+  const gx=cw*0.34*scale - camX*1.4, gy=ch*scale-dh*0.94+4*scale+bobY+rec + camY*1.4;
+  ctx.drawImage(g,gx,gy,dw,dh);
+  // скин: цветной оттенок по надетому скину
+  const curSkin=SKINS.find(s=>s.id===equippedSkin[curWeapon] && s.gun===curWeapon);
+  if(curSkin && curSkin.id!=='default'){
+    ctx.globalAlpha=0.45;
+    ctx.fillStyle=curSkin.col;
+    ctx.fillRect(gx,gy,dw,dh);
+    ctx.globalCompositeOperation='source-atop';
+    ctx.drawImage(g,gx,gy,dw,dh);
+    ctx.globalCompositeOperation='source-over';
+    ctx.globalAlpha=1;
+  }
+  if(w.flash>0){
+    const fx=gx+(curWeapon===1?dw*0.7:dw*0.55), fy=gy+dh*0.12;
+    const fr=(8+Math.random()*5+w.flash*40)*scale;
+    const grd=ctx.createRadialGradient(fx,fy,0,fx,fy,fr);
+    grd.addColorStop(0,'rgba(255,244,190,0.95)');
+    grd.addColorStop(0.4,'rgba(255,180,70,0.7)');
+    grd.addColorStop(1,'rgba(255,130,0,0)');
+    ctx.fillStyle=grd; ctx.beginPath(); ctx.arc(fx,fy,fr,0,7); ctx.fill();
+  }
+}
+
+/* ============ ВВОД ============ */
+document.addEventListener('keydown',e=>{
+  const k=e.key.toLowerCase(); keys[k]=true;
+  if(!playing) return;
+  if(e.key==='Escape' && !chatOpen){ setPause(!paused); e.preventDefault(); return; }
+  if(chatOpen){ if(k==='escape'){ chatToggle(); e.preventDefault(); } return; }
+  if(k==='enter'){ chatToggle(); return; }
+  if(k==='tab'||e.key==='Tab'){ toggleScoreboard(); e.preventDefault(); return; }
+  if(k==='1')switchWeapon(0);
+  else if(k==='2')switchWeapon(1);
+  else if(k==='r')startReload();
+  else if(k==='m'){ if(SFX.music.paused)SFX.music.play().catch(()=>{}); else SFX.music.pause(); }
+});
+document.addEventListener('keyup',e=>{ keys[e.key.toLowerCase()]=false; });
+document.addEventListener('mousemove',e=>{
+  if(playing&&!gameOver&&document.pointerLockElement===canvas){
+    pa+=e.movementX*settings.sens;
+    pcam+=e.movementY*settings.sens*60; // вертикаль: тот же sens, но масштаб в питч-пиксели
+    pcam=Math.max(-80,Math.min(120,pcam));
+    swing+=e.movementX*3;   // накопление поворота для покачивания оружия
+    swing=Math.max(-60,Math.min(60,swing));
+  }
+});
+let mDown=false;
+function setAim(v){
+  if(settings.aimMode==='toggle'){ if(v===true) aiming=!aiming; }
+  else aiming=v;
+}
+canvas.addEventListener('mousedown',e=>{
+  if(!playing||gameOver)return;
+  if(document.pointerLockElement!==canvas)return;
+  if(e.button===2){ setAim(true); return; }
+  if(e.button!==0) return;
+  const w=weapons[curWeapon];
+  if(w.id==='pistol'){ if(w.rf<=0){shoot();w.rf=WEAPONS.pistol.fireRate;} }
+  else{ autoShoot=true; shoot(); }
+});
+document.addEventListener('mouseup',e=>{
+  if(e.button===0)autoShoot=false;
+  if(e.button===2)setAim(false);
+});
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+setInterval(()=>{
+  if(autoShoot&&playing&&!gameOver){
+    const w=weapons[curWeapon];
+    if(w.id==='m4'&&w.rf<=0&&!w.reloading){w.rf=WEAPONS.m4.fireRate;shoot();}
+  }
+},20);
+document.addEventListener('mousedown',()=>{
+  if(playing&&!gameOver&&document.pointerLockElement!==canvas)
+    canvas.requestPointerLock&&canvas.requestPointerLock();
+});
+
+/* ============ ЦИКЛ ============ */
+let lastT=0;
+function loop(t){
+  requestAnimationFrame(loop);
+  if(!lastT)lastT=t; let dt=Math.min(0.05,(t-lastT)/1000); lastT=t;
+  for(const w of weapons) if(w.rf>0) w.rf-=dt;
+  update(dt);
+  render();
+}
+
+/* ============ МЕНЮ ============ */
+document.querySelectorAll('#diffRow button').forEach(b=>{
+  b.addEventListener('click',()=>{
+    difficulty=b.dataset.d;
+    document.querySelectorAll('#diffRow button').forEach(x=>x.classList.toggle('sel',x===b));
+  });
+});
+document.getElementById('btnStart').addEventListener('click',()=>{
+  SFX.music.pause();
+  startGame(difficulty);
+});
+document.getElementById('btnRetry').addEventListener('click',()=>{ startGame(difficulty); });
+
+/* ============ МУЛЬТИПЛЕЕР (клиент) ============ */
+function mpSetStatus(txt,cls){
+  document.getElementById('mpStatus').textContent=txt;
+  document.getElementById('mpStatus').className='mp-status'+(cls?' '+cls:'');
+  const b=document.getElementById('mpConnect');
+  b.classList.toggle('connected',mpStatus==='on');
+  b.textContent=mpStatus==='on'?'ОТКЛЮЧИТЬ':'ПОДКЛЮЧИТЬ';
+}
+function mpConnect(){
+  if(mpConn){
+    try{ mpConn.close(); }catch(e){}
+    mpConn=null; mpStatus='off'; mpSetStatus('Отключен'); mpPlayers=[];
+    return;
+  }
+  let addr=$('mpAddr').value.trim();
+  if(!addr) addr='ws://localhost:8765';
+  if(!addr.startsWith('ws://')&&!addr.startsWith('wss://')) addr='ws://'+addr;
+  const name=$('mpName').value.trim()||'player';
+  try{
+    mpConn=new WebSocket(addr);
+  }catch(e){ mpSetStatus('Некорректный адрес','err'); return; }
+  mpSetStatus('Подключение...');
+  mpConn.onopen=()=>{
+    mpStatus='on';
+    mpConn.send(JSON.stringify({type:'join',room:mpRoom,name:name,x:px,y:py}));
+    mpSetStatus('Подключен ('+addr+')','on');
+  };
+  mpConn.onmessage=(ev)=>{
+    try{ const m=JSON.parse(ev.data);
+      if(m.type==='welcome'){ mpSelfId=m.self; mpPlayers=m.players||[]; }
+      else if(m.type==='state'){ mpPlayers=m.players||[]; if(sbShow) renderScoreboard(); }
+      else if(m.type==='chat'){ chatAdd((m.name||'?')+': '+m.msg, m.self); }
+    }catch(e){}
+  };
+  mpConn.onclose=()=>{ mpStatus='off'; mpSetStatus('Соединение закрыто','err'); mpPlayers=[]; };
+  mpConn.onerror=()=>{ if(mpStatus==='off'||mpStatus==='connecting'){ mpSetStatus('Не удалось подключиться','err'); } };
+}
+function mpUpdate(dt){
+  mpTick+=dt;
+  if(mpConn && mpConn.readyState===1 && mpTick>0.08){
+    mpTick=0;
+    try{ mpConn.send(JSON.stringify({type:'move',x:px,y:py,a:pa,hp:Math.ceil(hp)})); }catch(e){}
+  }
+}
+document.getElementById('mpConnect').addEventListener('click',mpConnect);
+/* ---------- Чат ---------- */
+function chatAdd(text,self){
+  chatMsgs.push({text:text,self:self,at:Date.now()});
+  if(chatMsgs.length>40) chatMsgs.shift();
+  const log=document.getElementById('chatLog');
+  const el=document.createElement('div'); el.className='ch';
+  el.innerHTML='<span class="n">'+(self?'You · ':'')+'</span>'+escapeHtml(text);
+  log.appendChild(el);
+  while(log.children.length>6) log.removeChild(log.firstChild);
+}
+function escapeHtml(s){ return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function chatToggle(){
+  const inp=document.getElementById('chatInput');
+  chatOpen=!chatOpen;
+  inp.classList.toggle('show',chatOpen);
+  if(chatOpen) inp.focus(); else inp.blur();
+}
+function chatSend(){
+  const inp=document.getElementById('chatInput');
+  const t=inp.value.trim();
+  inp.value='';
+  if(!t) return;
+  const nm=(document.getElementById('mpName').value||'player');
+  if(mpConn && mpConn.readyState===1){
+    try{ mpConn.send(JSON.stringify({type:'chat',msg:t,name:nm})); }catch(e){}
+  }
+  chatAdd(nm+': '+t, true);
+  chatToggle();
+}
+document.getElementById('chatInput').addEventListener('keydown',e=>{
+  if(e.key==='Enter') chatSend();
+  else if(e.key==='Escape'){ chatToggle(); e.preventDefault(); }
+});
+/* ---------- Таблица очков ---------- */
+let sbShow=false;
+function toggleScoreboard(){
+  sbShow=!sbShow;
+  document.getElementById('scoreboard').classList.toggle('show',sbShow);
+  if(sbShow) renderScoreboard();
+}
+function renderScoreboard(){
+  const list=document.getElementById('sbList');
+  const rows=[];
+  // свой
+  rows.push({name:(document.getElementById('mpName').value||'Вы'), pts:score, mine:true});
+  // остальные в зале
+  for(const p of mpPlayers){
+    if(mpSelfId!==null && p.id===mpSelfId) continue;
+    rows.push({name:p.name||'?', pts:p.pts||0, mine:false});
+  }
+  rows.sort((a,b)=>b.pts-a.pts);
+  let html='';
+  for(const r of rows){
+    html+='<div class="sb-row'+(r.mine?' sb-me':'')+'"><span>'+escapeHtml(r.name)+'</span><span>'+r.pts+'</span></div>';
+  }
+  list.innerHTML=html;
+  document.getElementById('sbSelfPts').textContent=score;
+}
+
+/* ============ НАСТРОЙКИ ============ */
+const $=id=>document.getElementById(id);
+function saveSettings(){ try{ localStorage.setItem('hd3d_settings',JSON.stringify(settings)); }catch(e){} }
+function loadSettings(){
+  try{
+    const raw=localStorage.getItem('hd3d_settings');
+    if(raw){ const s=JSON.parse(raw); Object.assign(settings,s); }
+  }catch(e){}
+  // применить к UI
+  $('volShot').value=Math.round(settings.volShot*100);
+  $('volMusic').value=Math.round(settings.volMusic*100);
+  $('volSfx').value=Math.round(settings.volSfx*100);
+  $('vidRes').value=String(settings.res);
+  $('vidFov').value=String(Math.round(settings.fov));
+  $('vidBlood').value=String(settings.blood);
+  $('ctlSens').value=Math.round(settings.sens/0.0023*50);
+  $('ctlAim').value=settings.aimMode;
+}
+function applyVolumes(){
+  SFX.pistol.volume=(WEAPONS.pistol.silencer?0.35:1)*settings.volShot;
+  SFX.m4.volume=(WEAPONS.m4.silencer?0.3:1)*settings.volShot;
+  SFX.music.volume=settings.volMusic;
+  playPickupVolume=settings.volSfx;
+}
+function bindSettings(){
+  $('btnSettings').addEventListener('click',()=>{ $('settings').classList.remove('hidden'); });
+  $('btnSettingsClose').addEventListener('click',()=>{ $('settings').classList.add('hidden'); saveSettings(); applyVolumes(); });
+  document.querySelectorAll('.tabs .tab').forEach(t=>{
+    t.addEventListener('click',()=>{
+      document.querySelectorAll('.tabs .tab').forEach(x=>x.classList.remove('bt'));
+      t.classList.add('bt');
+      document.querySelectorAll('.tabbody').forEach(b=>b.classList.toggle('hidden', b.dataset.body!==t.dataset.tab));
+    });
+  });
+  $('volShot').addEventListener('input',e=>{ settings.volShot=e.target.value/100; applyVolumes(); saveSettings(); });
+  $('volMusic').addEventListener('input',e=>{ settings.volMusic=e.target.value/100; applyVolumes(); saveSettings(); });
+  $('volSfx').addEventListener('input',e=>{ settings.volSfx=e.target.value/100; applyVolumes(); saveSettings(); });
+  $('vidRes').addEventListener('change',e=>{ settings.res=+e.target.value; saveSettings(); });
+  $('vidFov').addEventListener('input',e=>{ settings.fov=+e.target.value; saveSettings(); });
+  $('vidBlood').addEventListener('change',e=>{ settings.blood=+e.target.value; saveSettings(); });
+  $('ctlSens').addEventListener('input',e=>{ settings.sens=(e.target.value/50)*0.0023; saveSettings(); });
+  $('ctlAim').addEventListener('change',e=>{ settings.aimMode=e.target.value; saveSettings(); });
+}
+loadSettings(); bindSettings(); applyVolumes();
+
+/* ============ МАГАЗИН: скины и кейсы ============ */
+function refreshShopUI(){
+  $('coinBadge').textContent=coins+' монет';
+  $('shopCoins').textContent=coins;
+  const sl=$('skinList'); sl.innerHTML='';
+  for(const sk of SKINS){
+    const owned=ownedSkins.indexOf(sk.id)>=0;
+    const div=document.createElement('div');
+    div.className='skin-item'+(owned?' skin-owned':'');
+    const gunName=sk.gun===0?'USP':'M4A1';
+    const btn=document.createElement('button');
+    if(!owned){
+      btn.className='mp-btn'; btn.textContent='Купить 40';
+      btn.onclick=()=>{ if(coins<40){ $('caseResult').textContent='Не хватает монет!'; return; }
+        coins-=40; ownedSkins.push(sk.id); refreshShopUI(); saveProgress(); };
+    } else {
+      const equipped=equippedSkin[sk.gun]===sk.id;
+      btn.className='mp-btn'; btn.textContent=equipped?'НАДЕТ':'Надеть';
+      btn.style.background=equipped?'linear-gradient(#3f8a4a,#2a6a34)':'';
+      btn.onclick=()=>{ equippedSkin[sk.gun]=sk.id; refreshShopUI(); saveProgress(); };
+    }
+    div.innerHTML='<span class="sname">'+sk.name+'</span><span class="gmeta">'+gunName+'</span>';
+    div.appendChild(btn);
+    sl.appendChild(div);
+  }
+  drawShowcase();
+}
+function openCase(){
+  if(coins<100){ $('caseResult').textContent='Не хватает монет (100)!'; return; }
+  coins-=100;
+  const avail=SKINS.filter(s=>ownedSkins.indexOf(s.id)<0);
+  let sk;
+  if(avail.length===0){ sk=SKINS[(Math.random()*SKINS.length)|0]; }
+  else sk=avail[(Math.random()*avail.length)|0];
+  ownedSkins.push(sk.id);
+  $('caseResult').textContent='Вам выпал скин: '+sk.name+'!';
+  refreshShopUI(); saveProgress();
+}
+function saveProgress(){
+  try{ localStorage.setItem('hd3d_progress',JSON.stringify({coins:coins,owned:ownedSkins,equipped:equippedSkin})); }catch(e){}
+}
+function loadProgress(){
+  try{
+    const raw=localStorage.getItem('hd3d_progress');
+    if(raw){ const p=JSON.parse(raw); coins=p.coins||0; ownedSkins=p.owned||[]; equippedSkin=Object.assign({0:'default',1:'default'},p.equipped||{}); }
+  }catch(e){}
+}
+$('btnShop').addEventListener('click',()=>{ refreshShopUI(); $('shop').classList.remove('hidden'); });
+$('btnShopClose').addEventListener('click',()=>{ $('shop').classList.add('hidden'); });
+$('btnOpenCase').addEventListener('click',openCase);
+loadProgress();
+
+buildSprites(); drawGuns(); buildWallTextures(); drawShowcase();
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
